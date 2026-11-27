@@ -1596,12 +1596,18 @@ function itemRow(it, type, checkedMap){
   if(isTool && !unit){ unit = TOOL_UNIT[it.name] || '个'; }
   // ⚠️ 餐具/包装/饮料（按个数计）没有「份」的概念：旧版把套餐自带配量填进份数列，
   //    和总量并排出现两个都像数量的数字（6人餐纸杯 份数8 / 总量12个），会被误读成算错。
-  //    现在这类行只留「需备量」一个数字。工具行仍按用户既定规则保留「份数=真实件数」。
-  const totPkg = isOut ? 0 : ((isSimple && !isTool) ? '—' : (isTool ? round(it.total||0) : round(it.total_portions||it.total_packages||0)));
+  //    现在这类行只留「需备量」一个数字。
+  // ⭐ 2026-11-27（用户报「工具份数和需备量是同一个数，反而看不到库存对比」）：
+  //    工具行第1数量列改显示【库存 it.stock】，需备量列保留【需求 it.total】，状态列显示对比。
+  const stockVal = (it.stock != null) ? round(it.stock) : '—';
+  const totPkg = isOut ? 0 : (isTool ? stockVal : ((isSimple) ? '—' : round(it.total_portions||it.total_packages||0)));
   const perSize = isOut ? 0 : (isSimple ? '' : round(it.portion_size||0));
   const total = isOut ? 0 : round(it.total);
   const totalStr = total + unit;
-  const shortTxt = isOut ? '已换出' : (it.shortage>0 ? `缺 ${round(it.shortage)}${unit}` : '✓库存足');
+  // 工具行状态=需求vs库存对比：够→「存M ✓」、缺→「缺N」；其它行沿用旧文案
+  const shortTxt = isOut ? '已换出'
+    : isTool ? ((it.shortage>0) ? `缺 ${round(it.shortage)}${unit}` : `存${stockVal} ✓`)
+    : (it.shortage>0 ? `缺 ${round(it.shortage)}${unit}` : '✓库存足');
   const shortCls = isOut ? 'ok' : (it.shortage>0 ? '' : 'ok');
   const outBadge = isOut ? ` <span title="按备注换出 ${it.swap_out_qty||1} 份（原${round(it.base_need||0)}${unit}）" style="color:#c0392b;font-weight:700;white-space:nowrap;vertical-align:middle;line-height:1">-${it.swap_out_qty||1}份</span>` : '';
   // ⭐ 2026-11-20：只划「菜名文字」，-N份 徽标不划不淡（划了会被误读成"减2份已撤销"）
@@ -1619,15 +1625,18 @@ function itemRow(it, type, checkedMap){
 }
 
 // 表头行（每个分类块顶部）
-function headerRow(){
+// ⭐ 2026-11-27：工具行走「库存 vs 需求」对比视图——份数/克数对工具没意义(数量已在需备量)，
+//    把这两列改成「库存」和占位列，需备量=需求，状态=对比。列数不变(不加版面)。
+function headerRow(cat){
+  const isTool = (cat==='tool');
   return `<div class="prep-header">
     <div></div>
     <div>名字</div>
-    <div>份数</div>
-    <div>克数</div>
+    <div>${isTool?'库存':'份数'}</div>
+    <div>${isTool?'':'克数'}</div>
     <div>单位</div>
-    <div style="text-align:right">需备量</div>
-    <div style="text-align:right">状态</div>
+    <div style="text-align:right">${isTool?'需备量':'需备量'}</div>
+    <div style="text-align:right">${isTool?'对比':'状态'}</div>
   </div>`;
 }
 
@@ -1647,7 +1656,7 @@ function catBlock(cat, items, type, checkedMap){
       <span>${label} <span class="cat-count">${items.length} 项</span></span>
       <button class="check-all-btn" onclick="checkCat('${cat}','${typeStr}',${btnAction})">${btnText}</button>
     </div>
-    ${headerRow()}
+    ${headerRow(cat)}
     ${taggedItems.map(it=>itemRow(it, type, checkedMap)).join('')}
   </div>`;
 }
