@@ -414,11 +414,15 @@
   .os-close{border:none;background:#f1f1f1;border-radius:50%;width:30px;height:30px;
     font-size:14px;line-height:1;cursor:pointer;flex:0 0 auto}
   .os-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 14px 12px;flex:1}
-  .os-foot{display:flex;flex-wrap:wrap;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));
+  .os-foot{display:flex;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));
     border-top:1px solid var(--border)}
-  /* flex:1 1 44%：手机窄屏 4 个按键自动折成 2×2 等宽，不会把长文案挤到只剩图标 */
-  .os-btn{flex:1 1 44%;padding:11px;border-radius:10px;font-weight:700;font-size:14px;
+  .os-btn{flex:1;padding:11px;border-radius:10px;font-weight:700;font-size:14px;
     border:1px solid var(--border);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 原始录入弹窗 4 键一排（2026-11-29 用户定，不换行）：缩间距保证 360px 窄屏也放得下；
+     4 键统一绿底（备餐明细同款），当前单已属于的团队键加深 + 内白圈标记（.cur） */
+  #rawFoot{gap:6px;padding-left:8px;padding-right:8px}
+  #rawFoot .os-btn{padding:11px 3px;font-size:13px}
+  #rawFoot .os-btn.cur{background:#1e8449;border-color:#16603a;box-shadow:0 0 0 2px #fff inset}
   .os-btn.primary{background:#27ae60;color:#fff;border-color:#27ae60}
   .os-btn.ghost{background:#fff}
   .os-sum{font-size:13px;color:var(--muted);line-height:1.7}
@@ -547,12 +551,12 @@
     </div>
     <div class="os-body" id="rawBody"></div>
     <div class="os-foot" id="rawFoot">
-      <!-- ⭐ 2026-11-28 用户定顺序：分配团队太阳 → 分配团队月亮 → 删除 → 备餐明细
-           2026-11-29：四个按键统一「图标+短文案」同款样式（之前太阳键只剩图标、月亮键图标+长文案不统一）；
-           「出餐」按键按用户要求取消（弹窗里不再放出餐，排版也不再被挤乱） -->
-      <button class="os-btn ghost" id="rawTeamSun" onclick="rawAssignTeam(1)" title="分配给团队1（太阳）">☀️ 分配太阳</button>
-      <button class="os-btn ghost" id="rawTeamMoon" onclick="rawAssignTeam(2)" title="分配给团队2（月亮）">🌙 分配月亮</button>
-      <button class="os-btn danger" id="rawDeleteBtn" onclick="rawPurge()" title="彻底删除原订单（不可恢复，与订单页彻底删除一样）">🗑 删除</button>
+      <!-- ⭐ 2026-11-29 用户定稿：4 键只做一排、风格统一为「备餐明细」同款（绿底白字），
+           前两键文字固定「分配团队1 / 分配团队2」（不用太阳月亮图标）；删除需 confirm 不可恢复。
+           当前单已属于哪个团队，对应键加深显示（.cur）。 -->
+      <button class="os-btn primary" id="rawTeamSun" onclick="rawAssignTeam(1)" title="分配给团队1">分配团队1</button>
+      <button class="os-btn primary" id="rawTeamMoon" onclick="rawAssignTeam(2)" title="分配给团队2">分配团队2</button>
+      <button class="os-btn primary" id="rawDeleteBtn" onclick="rawPurge()" title="彻底删除原订单（不可恢复，与订单页彻底删除一样）">🗑 删除</button>
       <button class="os-btn primary" onclick="rawToFocus()">📋 备餐明细</button>
     </div>
   </div>
@@ -1975,13 +1979,13 @@ function closeRaw(){
 }
 function rawToFocus(){ const oid=_rawOid; closeRaw(); if(oid) enterFocus(oid); }
 
-// 弹窗内团队分配按钮高亮（当前单属于哪个团队，哪个按钮点亮）
-// ⭐ 2026-11-29：「出餐」按键按用户要求从弹窗取消（原来标题栏的 ✅出餐/↩️撤回出餐 已删）
+// 弹窗内团队分配按钮：当前单已属于哪个团队，哪个键加深标记（.cur，四键都是绿底同风格）
+// ⭐ 2026-11-29：按键改「分配团队1 / 分配团队2」（不用太阳月亮图标），四键一排统一绿底
 function renderRawTeamBtns(o){
   const sun=document.getElementById('rawTeamSun'), moon=document.getElementById('rawTeamMoon');
   if(sun&&moon){
     const t = o ? boardTeamKey(o) : 1;
-    sun.classList.toggle('primary', t===1); moon.classList.toggle('primary', t===2);
+    sun.classList.toggle('cur', t===1); moon.classList.toggle('cur', t===2);
   }
 }
 // ⭐ 2026-11-28：分配配送团队（☀️团队1 / 🌙团队2）。与抬头三态图标对应。
@@ -1993,7 +1997,8 @@ function rawAssignTeam(team){
   .then(r=>r.json()).then(d=>{
     if(!d || !d.ok){ if(typeof showToast==='function') showToast((d&&d.msg)||'操作失败'); return; }
     o.delivery_team = team;
-    if(typeof showToast==='function') showToast(team===1?'已分配给 ☀️ 团队1':'已分配给 🌙 团队2');
+    renderRawTeamBtns(o);   // 分配后立即更新按键加深标记
+    if(typeof showToast==='function') showToast(team===1?'已分配给 团队1':'已分配给 团队2');
     if(currentMode==='board' && typeof renderBoard==='function') renderBoard((prepData&&prepData.orders)||[]);
   }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
 }
