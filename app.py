@@ -6378,13 +6378,25 @@ def return_tools(oid):
 # ===== 备餐合并视图 =====
 @app.route("/api/prep/merged")
 def prep_merged():
-    """合并备餐视图。默认取当天 pending/preparing 订单；可传 ?date=YYYY-MM-DD 或 ?ids=1,2,3"""
+    """合并备餐视图。默认取当天 pending/preparing 订单；可传 ?date=YYYY-MM-DD 或 ?ids=1,2,3
+    ⭐ 2026-11-29：可传 ?team=1|2 按配送团队过滤（☀️团队1 / 🌙团队2）。
+    简略表抬头☀️🌙开关点亮哪个团队，合并视图的工具/食材总量就只算哪个团队——
+    过滤必须发生在服务端取数这里（真相源），前端只筛行会导致总量不同步。"""
     import datetime
     db = g.db
     cur = db.cursor()
     ids_param = request.args.get("ids")
+    _team = request.args.get("team")
+    _team_val = int(_team) if _team in ("1", "2") else None
     if ids_param:
         order_ids = [int(x) for x in ids_param.split(",") if x.strip().isdigit()]
+        if _team_val is not None and order_ids:
+            marks = ",".join("?" * len(order_ids))
+            cur.execute(
+                f"SELECT id FROM orders WHERE id IN ({marks}) AND COALESCE(delivery_team,1) = ?",
+                tuple(order_ids) + (_team_val,),
+            )
+            order_ids = [r["id"] for r in cur.fetchall()]
     else:
         from calculator import today_cst as _today_cst
         date = request.args.get("date") or _today_cst().isoformat()
@@ -6394,9 +6406,9 @@ def prep_merged():
         cur.execute("""
             SELECT id FROM orders
             WHERE status IN ('pending','preparing') AND deleted_at IS NULL AND booking_date = ?
-        """ + _sc + _stc + """
+        """ + (" AND COALESCE(delivery_team,1) = ? " if _team_val is not None else "") + _sc + _stc + """
             ORDER BY booking_time
-        """, (date,) + tuple(_sp) + tuple(_stp))
+        """, (date,) + ((_team_val,) if _team_val is not None else ()) + tuple(_sp) + tuple(_stp))
         order_ids = [r["id"] for r in cur.fetchall()]
     data = calc_merged_prep(order_ids)
     return jsonify({"ok": True, "data": data, "order_ids": order_ids})

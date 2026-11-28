@@ -296,10 +296,12 @@
   .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
   .board-meta .obd.on .obd-dot{background:#fff}
   .board-meta .obd:active{transform:scale(.94)}
-  /* ⭐ 2026-11-28 配送团队切换：太阳=团队1 / 月亮=团队2，与归属徽标同款，三态切换筛选 */
+  /* ⭐ 2026-11-29 配送团队开关：并排两个独立图标（☀️团队1 / 🌙团队2），
+     尺寸/圆角/内边距与归属徽标 .obd 完全一致（同类型同大小）；off=熄灭态 */
   .board-meta .team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
-    font-size:12px;padding:1px 6px;border-radius:6px;font-weight:800;white-space:nowrap;margin-left:5px;
+    font-size:12px;padding:1px 6px;border-radius:6px;font-weight:800;white-space:nowrap;margin-left:6px;
     border:1px solid #d9cfff;background:#fff}
+  .board-meta .team-toggle + .team-toggle{margin-left:4px}
   .board-meta .team-toggle:active{transform:scale(.94)}
   .board-meta .team-toggle.off{opacity:.32;filter:grayscale(1)}
   /* 每行团队小图标：☀️团队1 / 🌙团队2，与抬头切换图标对应 */
@@ -307,7 +309,7 @@
   .bteam-tag.sun{opacity:.7}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
-  /* 已出餐：整行灰色区分（点开原始录入弹窗里的「出餐」按钮切换） */
+  /* 已出餐：整行灰色区分（served 状态在订单页切换，简略表只读展示） */
   .brow.bserved{background:#eef0f2;border-color:#dcdfe3}
   .brow.bserved .bname,.brow.bserved .bline2,.brow.bserved .bline3,.brow.bserved .btime{opacity:.5}
   .brow.bserved .bstat{opacity:.35}
@@ -395,10 +397,11 @@
   .os-close{border:none;background:#f1f1f1;border-radius:50%;width:30px;height:30px;
     font-size:14px;line-height:1;cursor:pointer;flex:0 0 auto}
   .os-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 14px 12px;flex:1}
-  .os-foot{display:flex;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));
+  .os-foot{display:flex;flex-wrap:wrap;gap:10px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));
     border-top:1px solid var(--border)}
-  .os-btn{flex:1;padding:11px;border-radius:10px;font-weight:700;font-size:14px;
-    border:1px solid var(--border);cursor:pointer}
+  /* flex:1 1 44%：手机窄屏 4 个按键自动折成 2×2 等宽，不会把长文案挤到只剩图标 */
+  .os-btn{flex:1 1 44%;padding:11px;border-radius:10px;font-weight:700;font-size:14px;
+    border:1px solid var(--border);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .os-btn.primary{background:#27ae60;color:#fff;border-color:#27ae60}
   .os-btn.ghost{background:#fff}
   .os-sum{font-size:13px;color:var(--muted);line-height:1.7}
@@ -523,14 +526,15 @@
   <div class="os-sheet" id="rawSheet" role="dialog" aria-modal="true" aria-labelledby="rawTitle">
     <div class="os-head">
       <div class="os-title" id="rawTitle">原始录入</div>
-      <button class="os-btn ghost" id="rawServeBtn" onclick="rawToggleServed()" style="font-size:11px;padding:2px 7px">✅ 出餐</button>
       <button class="os-close" onclick="closeRaw()" aria-label="关闭">✕</button>
     </div>
     <div class="os-body" id="rawBody"></div>
     <div class="os-foot" id="rawFoot">
-      <!-- ⭐ 2026-11-28 用户定顺序：分配团队太阳 → 分配团队月亮 → 删除 → 备餐明细 -->
-      <button class="os-btn ghost" id="rawTeamSun" onclick="rawAssignTeam(1)" title="分配给配送团队1（太阳）">☀️ 分配团队太阳</button>
-      <button class="os-btn ghost" id="rawTeamMoon" onclick="rawAssignTeam(2)" title="分配给配送团队2（月亮）">🌙 分配团队月亮</button>
+      <!-- ⭐ 2026-11-28 用户定顺序：分配团队太阳 → 分配团队月亮 → 删除 → 备餐明细
+           2026-11-29：四个按键统一「图标+短文案」同款样式（之前太阳键只剩图标、月亮键图标+长文案不统一）；
+           「出餐」按键按用户要求取消（弹窗里不再放出餐，排版也不再被挤乱） -->
+      <button class="os-btn ghost" id="rawTeamSun" onclick="rawAssignTeam(1)" title="分配给配送团队1（太阳）">☀️ 分配太阳</button>
+      <button class="os-btn ghost" id="rawTeamMoon" onclick="rawAssignTeam(2)" title="分配给配送团队2（月亮）">🌙 分配月亮</button>
       <button class="os-btn danger" id="rawDeleteBtn" onclick="rawPurge()" title="彻底删除原订单（不可恢复，与订单页彻底删除一样）">🗑 删除</button>
       <button class="os-btn primary" onclick="rawToFocus()">📋 备餐明细</button>
     </div>
@@ -568,13 +572,19 @@ function prepOwnerDot(o){
 }
 // ⭐ 2026-11-28 新方案：配送团队筛选（手动分配，不再靠收餐时间猜）
 //    delivery_team: 1=太阳(团队1) 2=月亮(团队2)。默认1。
-//    抬头图标三态循环：0=都亮(看全部) → 1=只太阳亮(团队1) → 2=只月亮亮(团队2) → 0。
-let boardTeamFilter = 0;
+// ⭐ 2026-11-29 用户定稿：抬头并排两个图标（☀️ / 🌙），与归属徽标同类型同大小，
+//    点一下点亮、再点一下熄灭，各自独立。两个都熄灭 = 自动回到看全部（不会出现空白表）。
+//    筛选不只作用于简略表行——也作为取数参数传给 /api/prep/merged（服务端真相源），
+//    所以切到合并视图后工具/食材总量也只算当前亮着的团队（15顶天幕不同步的问题就在这）。
+let boardTeamOn = {1:true, 2:true};   // 各图标点亮状态
 function boardTeamKey(o){ return (o && o.delivery_team) ? Number(o.delivery_team) : 1; }
-function toggleBoardTeam(ev){
+// 取数参数：0=全部（两个都亮，URL 不带 team）；1/2=只看该团队
+function boardTeamParam(){ return (boardTeamOn[1] && boardTeamOn[2]) ? 0 : (boardTeamOn[1] ? 1 : 2); }
+function toggleBoardTeam(t, ev){
   if(ev) ev.stopPropagation();
-  boardTeamFilter = boardTeamFilter===0 ? 1 : (boardTeamFilter===1 ? 2 : 0);
-  if(typeof renderBoard==='function') renderBoard((prepData && prepData.orders) || []);
+  boardTeamOn[t] = !boardTeamOn[t];
+  if(!boardTeamOn[1] && !boardTeamOn[2]){ boardTeamOn[1]=true; boardTeamOn[2]=true; }  // 全灭=回全部
+  if(typeof loadPrep==='function') loadPrep();   // 筛选变了必须重新取数（合并总量走服务端）
 }
 // 归属筛选：只作用于简略表的订单行；抬头汇总始终按全量算（徽标本身是开关，不能被筛掉）
 let boardOwnerFilter = '';                       // ''=全部；否则=created_by 字符串（'0'=未标注）
@@ -798,6 +808,9 @@ function switchMode(mode){
   document.getElementById('tabBoard').classList.toggle('active', mode==='board');
   // 简略表已固定「备餐批次」分组，没有可切换的 chips 了
   render();
+  // ⭐ 2026-11-29：团队筛选(☀️/🌙)是取数参数——简略表里选好团队后切到合并视图，
+  //    必须按当前团队重新取数，工具/食材总量才会跟着筛选走（不是只筛行）
+  if(mode==='merged' && typeof boardTeamParam==='function' && boardTeamParam()!==0 && typeof loadPrep==='function') loadPrep();
 }
 
 // ===== 取数：Render 免费实例休眠后冷启动要 30-60 秒 =====
@@ -952,7 +965,11 @@ document.addEventListener('visibilitychange', ()=>{
 //    部署后代码一变 → key 自动变 → 旧的 localStorage 数据自然失效，无需手动清缓存。
 //    这是「改了一处不改其他」（服务端规则改了、浏览器旧数据盖住新结果）的根治。
 var CODE_VER = {{ code_ver|default('0')|tojson }};
-function prepCacheKey(d){ return 'prep_cache_v20_' + CODE_VER + '_' + d; }  // v20=2026-11-29 团队2不占库存+固定配送费  // v19=2026-11-28 配送团队delivery_team字段+三态筛选  // v18=2026-11-27 +1桌子加号连续+蛋卷桌按套餐种类分组(10+6=5桌)
+function prepCacheKey(d){
+  // v21=2026-11-29 团队筛选进缓存key+合并视图按团队取数  // v20=2026-11-29 团队2不占库存+固定配送费  // v19=2026-11-28 配送团队delivery_team字段+三态筛选  // v18=2026-11-27 +1桌子加号连续+蛋卷桌按套餐种类分组(10+6=5桌)
+  const t = (typeof boardTeamParam==='function') ? boardTeamParam() : 0;
+  return 'prep_cache_v21_' + CODE_VER + '_' + d + '_' + (t===0?'all':('t'+t));
+}
 function prepCacheSave(d, data){
   try{ localStorage.setItem(prepCacheKey(d), JSON.stringify({t: Date.now(), data: data})); }catch(e){}
 }
@@ -1187,7 +1204,8 @@ function loadPrep(){
     const mins = Math.max(1, Math.round((Date.now() - cached.t) / 60000));
     prepStaleNote('⏳ ' + mins + ' 分钟前的数据，正在取最新…');
   }
-  return fetchJSONRetry('/api/prep/merged?date='+d + (prepBy ? ('&by='+encodeURIComponent(prepBy)) : '')).then(d2=>{
+  const _teamParam = (typeof boardTeamParam==='function') ? boardTeamParam() : 0;
+  return fetchJSONRetry('/api/prep/merged?date='+d + (_teamParam ? ('&team='+_teamParam) : '') + (prepBy ? ('&by='+encodeURIComponent(prepBy)) : '')).then(d2=>{
     if(!d2 || !d2.ok){
       const box = document.getElementById('ordersList');
       const haveCache = !!cached;
@@ -1366,9 +1384,10 @@ function renderBoard(allOrders){
   const list=document.getElementById('boardList');
   const sumEl=document.getElementById('boardSum');
   if(!list||!sumEl) return;
-  // ⭐ 2026-11-28：配送团队筛选（太阳/月亮三态）。筛选后抬头汇总也只算当前团队的单
-  //    （截图给某团队时不带另一团队的数量）。
-  let orders = (allOrders||[]).filter(o=> boardTeamFilter===0 || boardTeamKey(o)===boardTeamFilter);
+  // ⭐ 2026-11-29：配送团队筛选（☀️/🌙 各自点亮）。取数已按团队过滤（loadPrep 带 team 参数），
+  //    这里再按点亮状态兜底过滤一次（缓存数据可能还是全量）。
+  //    筛选后抬头汇总也只算当前团队的单（截图给某团队时不带另一团队的数量）。
+  let orders = (allOrders||[]).filter(o=> boardTeamOn[boardTeamKey(o)]);
   orders = orders.sort((a,b)=>{
     const ta=boardTime(a)||'99:99', tb=boardTime(b)||'99:99';
     if(ta!==tb) return ta<tb?-1:1;
@@ -1384,13 +1403,14 @@ function renderBoard(allOrders){
     let m=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`;
     if(totalPeople>0) m+=`<span class="bsum-sep">·</span><span class="bsum-ppl">${totalPeople}人</span>`;
     if(ob) m+=ob;
-    // ⭐ 配送团队三态切换图标（归属徽标右边）：☀️太阳=团队1 / 🌙月亮=团队2
-    //    都亮=看全部；点一下月亮灭只看太阳；再点太阳灭只看月亮；再点回都亮
-    const teamTip = boardTeamFilter===0 ? '现在看全部团队 · 点一下→只看团队1(太阳)'
-      : boardTeamFilter===1 ? '现在只看团队1(太阳) · 点一下→只看团队2(月亮)'
-      : '现在只看团队2(月亮) · 点一下→看全部';
-    m += `<span class="team-toggle" onclick="toggleBoardTeam(event)" title="${teamTip}">` +
-         `<span class="${boardTeamFilter===2?'off':''}">☀️</span><span class="${boardTeamFilter===1?'off':''}">🌙</span></span>`;
+    // ⭐ 配送团队开关（归属徽标右边，同类型同大小）：☀️太阳=团队1 / 🌙月亮=团队2
+    //    两个独立图标，点一下点亮、再点一下熄灭；都熄灭=看全部
+    m += `<span class="team-toggle${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
+         ` title="团队1(太阳)：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}">☀️</span>` +
+         `<span class="team-toggle${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
+         ` title="团队2(月亮)：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}">🌙</span>`;
     metaEl.innerHTML=m;
   }
   // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
@@ -1420,7 +1440,7 @@ function renderBoard(allOrders){
     const note=(o.note&&o.note!=='无')?o.note:'';
     // 备餐状态：pending=未备，其余=已备；点左边小方块切换，用颜色区分（不额外占版面）
     const done = !!o.status && o.status !== 'pending';
-    const served = !!o.served;              // 已出餐（原始录入弹窗里的「出餐」按钮切换）
+    const served = !!o.served;              // 已出餐（订单页切换，简略表只读展示灰色）
     const who = (typeof prepOwnerSign==='function') ? prepOwnerSign(o.created_by_name) : '';
     // ⭐ 餐具徽标文案与备餐表共用 utBadgeText（口径只此一处）：
     //    增量写法「多拿N套」→ +N；总数写法 → 📋N份（中性）；函数缺失兜底
@@ -1917,7 +1937,7 @@ function showRaw(oid){
     : chgHtml + '<div class="raw-empty">这单没有原始录入信息</div>';
   document.getElementById('rawMask').classList.add('on');
   document.getElementById('rawSheet').classList.add('on');
-  renderRawServeBtn(o);
+  renderRawTeamBtns(o);
 }
 function closeRaw(){
   const m=document.getElementById('rawMask'), sh=document.getElementById('rawSheet');
@@ -1927,16 +1947,9 @@ function closeRaw(){
 }
 function rawToFocus(){ const oid=_rawOid; closeRaw(); if(oid) enterFocus(oid); }
 
-// 「出餐」按钮：切换该单 served（简略表整行变灰=已出餐）。双击不稳(单击已弹窗+手机dblclick不可靠)，故用按钮。
-function renderRawServeBtn(o){
-  const btn = document.getElementById('rawServeBtn');
-  if(btn){
-    const served = !!(o && o.served);
-    btn.textContent = served ? '↩️ 撤回出餐' : '✅ 出餐';
-    btn.classList.toggle('primary', !served);
-    btn.classList.toggle('ghost', served);
-  }
-  // 当前团队按钮高亮（与抬头图标对应）
+// 弹窗内团队分配按钮高亮（当前单属于哪个团队，哪个按钮点亮）
+// ⭐ 2026-11-29：「出餐」按键按用户要求从弹窗取消（原来标题栏的 ✅出餐/↩️撤回出餐 已删）
+function renderRawTeamBtns(o){
   const sun=document.getElementById('rawTeamSun'), moon=document.getElementById('rawTeamMoon');
   if(sun&&moon){
     const t = o ? boardTeamKey(o) : 1;
@@ -1967,21 +1980,6 @@ function rawPurge(){
     closeRaw();
     if(typeof showToast==='function') showToast('已彻底删除');
     if(typeof loadPrep==='function') loadPrep();   // 重新拉数据，简略表/备餐明细同步更新
-  }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
-}
-function rawToggleServed(){
-  const o = ((prepData && prepData.orders) || []).find(x=>x.id===_rawOid);
-  if(!o) return;
-  const next = o.served ? 0 : 1;
-  fetch('/api/prep/board-flag', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({order_id:o.id, flag:'served', value:next})})
-  .then(r=>r.json()).then(d=>{
-    if(!d || !d.ok){ if(typeof showToast==='function') showToast((d&&d.msg)||'操作失败'); return; }
-    o.served = next;
-    // ⭐ 2026-11-27：地址筛选态(prepData 是局部数据)禁止写回全量缓存，否则下次打开只剩这批单/数量错乱
-      try{ if(!prepData.__addrFiltered) prepCacheSave(document.getElementById('datePick').value, prepData); }catch(e){}
-    if(currentMode==='board' && typeof renderBoard==='function') renderBoard(prepData.orders);
-    renderRawServeBtn(o);
   }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
 }
 
