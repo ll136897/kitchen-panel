@@ -500,7 +500,9 @@
   <!-- 简略备餐表：固定按「备餐批次」排（时间档 → 套餐规格 → 备餐时间）。
        已移除原来的分组切换（时间/套餐/地点/出餐/送达）——只留这一套，更精简。 -->
   <div class="card" id="boardCard">
-    <h3 class="board-h"><span class="dot" style="background:#1b7a43"></span><span class="board-title">🧾 简略备餐表</span>
+    <!-- ⭐ 2026-11-29 用户定稿：去掉「🧾 简略备餐表」标题（含绿点）——5 个字占宽导致抬头挤成三排，
+         去掉后抬头只剩两排：第一排 总单数·总人数·归属·团队1团队2，第二排 套餐 -->
+    <h3 class="board-h">
       <span id="boardMeta" class="board-meta"></span>
       <span id="boardSum" class="board-sum"></span></h3>
     <div id="boardList"></div>
