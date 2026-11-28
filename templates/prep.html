@@ -296,19 +296,16 @@
   .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
   .board-meta .obd.on .obd-dot{background:#fff}
   .board-meta .obd:active{transform:scale(.94)}
-  /* ⭐ 2026-11-29 配送团队开关：并排两个独立图标（☀️团队1 / 🌙团队2），
-     尺寸/圆角/内边距与归属徽标 .obd 完全一致（同类型同大小）；off=熄灭态 */
+  /* ⭐ 2026-11-29 用户定稿：抬头配送团队开关=两个「配送」文字徽标（emoji 和归属徽标风格对不齐，弃用），
+     红底=配送团队1 / 蓝底=配送团队2；尺寸/圆角/内边距/字重与归属徽标 .obd 完全一致；off=熄灭态(变淡+去色) */
   .board-meta .team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
-    font-size:12px;padding:1px 6px;border-radius:6px;font-weight:800;white-space:nowrap;margin-left:6px;
-    border:1px solid #d9cfff;background:#fff}
+    display:inline-flex;align-items:center;font-size:12px;padding:1px 6px;border-radius:6px;font-weight:800;
+    white-space:nowrap;margin-left:6px;border:1px solid transparent}
   .board-meta .team-toggle + .team-toggle{margin-left:4px}
+  .board-meta .team-toggle.t1{background:#e74c3c;color:#fff;border-color:#c0392b}
+  .board-meta .team-toggle.t2{background:#2d6cdf;color:#fff;border-color:#1e5bb8}
   .board-meta .team-toggle:active{transform:scale(.94)}
-  .board-meta .team-toggle.off{opacity:.32;filter:grayscale(1)}
-  /* 每行团队小徽标：☀️团队1=浅黄底 / 🌙团队2=黑底白字(反色,2026-11-29用户定:团队2要和团队1明显区别,用黑底)，
-     与归属徽标同尺寸(11px/padding 1px 5px/圆角6px)，不额外占版面 */
-  .bteam-tag{font-size:11px;flex:0 0 auto;white-space:nowrap;padding:1px 5px;border-radius:6px;font-weight:800}
-  .bteam-tag.sun{background:#fff7dc;color:#8a6d00;border:1px solid #f0e0a8}
-  .bteam-tag.moon{background:#1c1c1c;color:#fff;border:1px solid #000}
+  .board-meta .team-toggle.off{opacity:.28;filter:grayscale(1)}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（served 状态在订单页切换，简略表只读展示） */
@@ -317,6 +314,23 @@
   .brow.bserved .bstat{opacity:.35}
   .bserved-tag{font-size:11px;padding:1px 5px;border-radius:6px;font-weight:800;flex:0 0 auto;white-space:nowrap;
     background:#6b7280;color:#fff;border:1px solid #4b5563}
+  /* ⭐ 2026-11-29 用户定稿（阳刻/阴刻）：团队2整卡黑底、团队1保持白卡——不再用行内日月小图标
+     （之前的小图标把时间挤出框了）。放 .bserved/.bdone 之后，黑底优先级高于已备/已出餐底色 */
+  .brow.bteam2{background:#181818;border-color:#000}
+  .brow.bteam2:active{background:#242424}
+  .brow.bteam2 .bname{color:#f5f5f5}
+  .brow.bteam2 .bline2{color:#e8e8e8}
+  .brow.bteam2 .bline3{color:#cfcfcf}
+  .brow.bteam2 .btime{color:#ffd166}
+  .brow.bteam2 .bdetail{color:#a8a8a8}
+  .brow.bteam2 .bnum{color:#ffd166}
+  .brow.bteam2 .bnote{color:#ffab91}
+  .brow.bteam2 .btag{color:#ff8a80}
+  .brow.bteam2 .bstat{background:#555}
+  .brow.bteam2 .bstat.loc-local{background:#2ecc71}
+  .brow.bteam2 .bstat.loc-outside{background:#f39c12}
+  .brow.bteam2 .bflag{background:#262626;border-color:#5a4a42;color:#ffb59e}
+  .brow.bteam2 .bflag.on{background:#1e3a26;border-color:#27ae60;color:#7ee2a8}
   /* 青龙湖二期(本店)与外地(其他区域)之间：整版唯一一条细横线，margin 清零、不增加任何间隔距离 */
   .bsep{border:none;border-top:1px solid #e5ddd0;margin:0;height:0}
   /* 归属（刘/孙）小徽标：按人着色，一眼分辨是谁的单 */
@@ -586,7 +600,16 @@ function toggleBoardTeam(t, ev){
   if(ev) ev.stopPropagation();
   boardTeamOn[t] = !boardTeamOn[t];
   if(!boardTeamOn[1] && !boardTeamOn[2]){ boardTeamOn[1]=true; boardTeamOn[2]=true; }  // 全灭=回全部
-  if(typeof loadPrep==='function') loadPrep();   // 筛选变了必须重新取数（合并总量走服务端）
+  // ⭐ 2026-11-29 用户报「归属筛选秒切、团队筛选延迟高」：根因是每次点都 loadPrep 回源取数。
+  //    改成和归属筛选同速度——本地数据已覆盖所需团队就直接重渲染（毫秒级），覆盖不了才回源。
+  //    __team = 上次取数时带的团队参数（0=全量）；本地是全量或正好等于本次需求 → 不用回源。
+  const want = boardTeamParam();
+  const cur = (prepData && typeof prepData.__team === 'number') ? prepData.__team : 0;  // 老缓存无标记=全量
+  if(currentMode==='board' && (cur===0 || cur===want) && typeof renderBoard==='function'){
+    renderBoard((prepData && prepData.orders) || []);
+    return;
+  }
+  if(typeof loadPrep==='function') loadPrep();   // 数据不够（比如刚从团队1筛选切回来）才重新取数
 }
 // 归属筛选：只作用于简略表的订单行；抬头汇总始终按全量算（徽标本身是开关，不能被筛掉）
 let boardOwnerFilter = '';                       // ''=全部；否则=created_by 字符串（'0'=未标注）
@@ -1230,6 +1253,7 @@ function loadPrep(){
     const _keep = Array.from(_prevSel).filter(function(g){ return _newGroups.indexOf(g)>=0; });
     prepData = d2.data;
     prepData.__date = d;
+    prepData.__team = _teamParam;   // 标记这批数据是按哪个团队取的（0=全量），供 toggleBoardTeam 判断本地覆盖
     prepAddrFull = d2.data;
     // 之前是全选(全部)、或勾选地址已不存在 → 恢复全选；否则保留用户勾选
     const _wasAll = _prevSel.size===0 || _newGroups.every(function(g){ return _prevSel.has(g); });
@@ -1405,14 +1429,14 @@ function renderBoard(allOrders){
     let m=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`;
     if(totalPeople>0) m+=`<span class="bsum-sep">·</span><span class="bsum-ppl">${totalPeople}人</span>`;
     if(ob) m+=ob;
-    // ⭐ 配送团队开关（归属徽标右边，同类型同大小）：☀️太阳=团队1 / 🌙月亮=团队2
-    //    两个独立图标，点一下点亮、再点一下熄灭；都熄灭=看全部
-    m += `<span class="team-toggle${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
-         ` title="团队1(太阳)：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}">☀️</span>` +
-         `<span class="team-toggle${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
-         ` title="团队2(月亮)：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}">🌙</span>`;
+    // ⭐ 配送团队开关（归属徽标右边，同类型同大小）：「配送」文字徽标，红底=团队1 / 蓝底=团队2
+    //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部（emoji 图标与归属徽标风格对不齐，用户定改文字）
+    m += `<span class="team-toggle t1${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
+         ` title="配送团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}">配送</span>` +
+         `<span class="team-toggle t2${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
+         ` title="配送团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}">配送</span>`;
     metaEl.innerHTML=m;
   }
   // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
@@ -1463,14 +1487,14 @@ function renderBoard(allOrders){
     const noteLine = (note||tagHtml)
       ? `<div class="bline4">${note?`<span class="bnote">📝 ${note}</span>`:''}${tagHtml}</div>` : '';
     const addrLine = `<div class="bline3">📍 ${o.addr_main||'—'}${detailHtml}</div>`;
-    // ⭐ 每单显示所属团队小徽标（☀️团队1=浅黄底 / 🌙团队2=黑底白字反色，2026-11-29用户定），嵌在时间旁不占版面
-    const teamTag = boardTeamKey(o)===2 ? '<span class="bteam-tag moon" title="配送团队2（月亮）">🌙</span>'
-      : '<span class="bteam-tag sun" title="配送团队1（太阳）">☀️</span>';
-    return `<div class="brow ${served?'bserved':(done?'bdone':'')}" onclick="showRaw(${o.id})" title="${served?'已出餐（点开可撤回）':'点一下 → 看这单原始录入信息'}">
+    // ⭐ 2026-11-29 用户定稿（阳刻/阴刻）：团队2订单整卡黑底（.bteam2），团队1白卡，不占任何额外版面；
+    //    行内不再放日月小图标（之前把时间挤出框了）
+    const isT2 = boardTeamKey(o)===2;
+    return `<div class="brow ${isT2?'bteam2 ':''}${served?'bserved':(done?'bdone':'')}" onclick="showRaw(${o.id})" title="${served?'已出餐（点开可撤回）':'点一下 → 看这单原始录入信息'}">
       <div class="bstat ${done?'on':boardLocClass(o)}" title="${done?'已备餐（点一下改回未备）':'未备餐（点一下标记已备）'} · ${boardIsLocal(o)?'青龙湖二期·本店':'其他地址'}${boardIsLocal(o)?'':'（需提前1小时送）'}"
            onclick="boardTogglePrep(${o.id},'${o.status||'pending'}',event)"></div>
       <div class="bmain">
-        <div class="bline1"><span class="bname">👤 ${o.contact_name||'—'}</span>${servedTag}${halfHtml}${whoHtml}${teamTag}<span class="btime">${t||'—'}</span></div>
+        <div class="bline1"><span class="bname">👤 ${o.contact_name||'—'}</span>${servedTag}${halfHtml}${whoHtml}<span class="btime">${t||'—'}</span></div>
         <div class="bline2">🍱 ${boardPkgTxt(o).replace(/(\d+)人餐/g,'<span class="bnum">$1</span>人餐')}</div>
         ${addrLine}
         ${noteLine}
