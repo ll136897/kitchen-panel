@@ -1709,18 +1709,22 @@ function itemRow(it, type, checkedMap){
   // ⚠️ 餐具/包装/饮料（按个数计）没有「份」的概念：旧版把套餐自带配量填进份数列，
   //    和总量并排出现两个都像数量的数字（6人餐纸杯 份数8 / 总量12个），会被误读成算错。
   //    现在这类行只留「需备量」一个数字。
-  // ⭐ 2026-11-27（用户报「工具份数和需备量是同一个数，反而看不到库存对比」）：
-  //    工具行第1数量列改显示【库存 it.stock】，需备量列保留【需求 it.total】，状态列显示对比。
+  // ⭐ 2026-11-29（用户定稿，取代 11-27 库存vs需求版）：工具行5列口径=
+  //    名字 / 份数(=需求数 it.total，与其他产品同口径·按实际安排) / 单位 / 库存(it.stock) /
+  //    剩余(=库存-需求，余N 绿 / 差N 红)。需备量列取消。
   const stockVal = (it.stock != null) ? round(it.stock) : '—';
-  const totPkg = isOut ? 0 : (isTool ? stockVal : ((isSimple) ? '—' : round(it.total_portions||it.total_packages||0)));
+  const totPkg = isOut ? 0 : (isTool ? round(it.total) : ((isSimple) ? '—' : round(it.total_portions||it.total_packages||0)));
   const perSize = isOut ? 0 : (isSimple ? '' : round(it.portion_size||0));
   const total = isOut ? 0 : round(it.total);
   const totalStr = total + unit;
-  // 工具行状态=需求vs库存对比：够→「存M ✓」、缺→「缺N」；其它行沿用旧文案
+  // 工具行：库存列 + 剩余列（剩余=库存-需求，可为负）；其它行沿用旧文案
+  const remain = (!isOut && it.stock != null) ? round(it.stock - it.total) : null;
   const shortTxt = isOut ? '已换出'
-    : isTool ? ((it.shortage>0) ? `缺 ${round(it.shortage)}${unit}` : `存${stockVal} ✓`)
+    : isTool ? (remain==null ? '—' : (remain>=0 ? `余 ${remain}${unit}` : `差 ${-remain}${unit}`))
     : (it.shortage>0 ? `缺 ${round(it.shortage)}${unit}` : '✓库存足');
-  const shortCls = isOut ? 'ok' : (it.shortage>0 ? '' : 'ok');
+  const shortCls = isOut ? 'ok' : (isTool ? (remain!=null && remain<0 ? '' : 'ok') : (it.shortage>0 ? '' : 'ok'));
+  // 工具行「库存」列内容（带单位，如 12顶）
+  const stockStr = isTool ? `${stockVal}${unit}` : totalStr;
   const outBadge = isOut ? ` <span title="按备注换出 ${it.swap_out_qty||1} 份（原${round(it.base_need||0)}${unit}）" style="color:#c0392b;font-weight:700;white-space:nowrap;vertical-align:middle;line-height:1">-${it.swap_out_qty||1}份</span>` : '';
   // ⭐ 2026-11-20：只划「菜名文字」，-N份 徽标不划不淡（划了会被误读成"减2份已撤销"）
   const nameStyle = isOut ? 'text-decoration:line-through;opacity:.55' : '';
@@ -1731,24 +1735,24 @@ function itemRow(it, type, checkedMap){
     <div class="pr-ord">${totPkg}</div>
     <div class="pr-per">${isOut?'0':(perSize||'—')}</div>
     <div class="pr-unit">${unit}</div>
-    <div class="pr-total">${totalStr}</div>
+    <div class="pr-total">${stockStr}</div>
     <div class="pr-short ${shortCls}">${shortTxt}</div>
   </div>`;
 }
 
 // 表头行（每个分类块顶部）
-// ⭐ 2026-11-27：工具行走「库存 vs 需求」对比视图——份数/克数对工具没意义(数量已在需备量)，
-//    把这两列改成「库存」和占位列，需备量=需求，状态=对比。列数不变(不加版面)。
+// ⭐ 2026-11-29（用户定稿）：工具行表头=名字 / 份数 / (克数留空) / 单位 / 库存 / 剩余。
+//    列数不变(不加版面)；库存列位置=原需备量列，剩余列位置=原对比列。
 function headerRow(cat){
   const isTool = (cat==='tool');
   return `<div class="prep-header">
     <div></div>
     <div>名字</div>
-    <div>${isTool?'库存':'份数'}</div>
+    <div>份数</div>
     <div>${isTool?'':'克数'}</div>
     <div>单位</div>
-    <div style="text-align:right">${isTool?'需备量':'需备量'}</div>
-    <div style="text-align:right">${isTool?'对比':'状态'}</div>
+    <div style="text-align:right">${isTool?'库存':'需备量'}</div>
+    <div style="text-align:right">${isTool?'剩余':'状态'}</div>
   </div>`;
 }
 
