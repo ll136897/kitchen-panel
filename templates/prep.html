@@ -304,9 +304,11 @@
   .board-meta .team-toggle + .team-toggle{margin-left:4px}
   .board-meta .team-toggle:active{transform:scale(.94)}
   .board-meta .team-toggle.off{opacity:.32;filter:grayscale(1)}
-  /* 每行团队小图标：☀️团队1 / 🌙团队2，与抬头切换图标对应 */
-  .bteam-tag{font-size:11px;flex:0 0 auto;white-space:nowrap;opacity:.85}
-  .bteam-tag.sun{opacity:.7}
+  /* 每行团队小徽标：☀️团队1=浅黄底 / 🌙团队2=黑底白字(反色,2026-11-29用户定:团队2要和团队1明显区别,用黑底)，
+     与归属徽标同尺寸(11px/padding 1px 5px/圆角6px)，不额外占版面 */
+  .bteam-tag{font-size:11px;flex:0 0 auto;white-space:nowrap;padding:1px 5px;border-radius:6px;font-weight:800}
+  .bteam-tag.sun{background:#fff7dc;color:#8a6d00;border:1px solid #f0e0a8}
+  .bteam-tag.moon{background:#1c1c1c;color:#fff;border:1px solid #000}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（served 状态在订单页切换，简略表只读展示） */
@@ -1461,8 +1463,8 @@ function renderBoard(allOrders){
     const noteLine = (note||tagHtml)
       ? `<div class="bline4">${note?`<span class="bnote">📝 ${note}</span>`:''}${tagHtml}</div>` : '';
     const addrLine = `<div class="bline3">📍 ${o.addr_main||'—'}${detailHtml}</div>`;
-    // ⭐ 2026-11-28：每单显示所属团队小图标（☀️团队1/🌙团队2），与抬头切换图标对应，嵌在时间旁不占版面
-    const teamTag = boardTeamKey(o)===2 ? '<span class="bteam-tag" title="配送团队2（月亮）">🌙</span>'
+    // ⭐ 每单显示所属团队小徽标（☀️团队1=浅黄底 / 🌙团队2=黑底白字反色，2026-11-29用户定），嵌在时间旁不占版面
+    const teamTag = boardTeamKey(o)===2 ? '<span class="bteam-tag moon" title="配送团队2（月亮）">🌙</span>'
       : '<span class="bteam-tag sun" title="配送团队1（太阳）">☀️</span>';
     return `<div class="brow ${served?'bserved':(done?'bdone':'')}" onclick="showRaw(${o.id})" title="${served?'已出餐（点开可撤回）':'点一下 → 看这单原始录入信息'}">
       <div class="bstat ${done?'on':boardLocClass(o)}" title="${done?'已备餐（点一下改回未备）':'未备餐（点一下标记已备）'} · ${boardIsLocal(o)?'青龙湖二期·本店':'其他地址'}${boardIsLocal(o)?'':'（需提前1小时送）'}"
