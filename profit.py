@@ -95,6 +95,10 @@ DEFAULT_CONFIG = {
     "fixed_orders_per_month": 0,   # 预计每月单数（用于摊销；0=按当期实际单数）
     "margin_alert": 40,            # 毛利率低于它标红
     "include_depreciation": False, # 是否把「装备折旧」计入成本（默认不算；科学成本模式才开）
+    # ⭐ 2026-11-29 配送团队2（户外租赁门店，自带天幕桌椅炉盘等并负责搭建）：
+    #    配送费按【套餐人数】固定价，作为我们付给租赁门店的费用。key=人数档，value=元。
+    #    团队2不占我们装备库存、也不收我们自己的搭建费(outsource=0)，只计这笔固定配送费。
+    "team2_delivery_fees": {"3": 130, "4": 150, "6": 150, "8": 200, "10": 200},
 }
 
 CONFIG_KEY = "cost_config"
@@ -280,12 +284,22 @@ def _order_setup(db, o, cfg, pkgs=None):
     return 1 if abs(amount - total) <= abs(amount - half) else 0
 
 
-def _delivery_cost(o, setup):
+def _delivery_cost(o, setup, people=0, cfg=None):
     """不搭建单的配送费（搭建单的配送已含在搭建费里，返回0）：
       · 自提/老板送/顺带/自己送 → 0
       · 平台配送(滴滴/闪送/货拉拉…) → 用记录的 delivery_fee；没记录则暂计0
       · 空（未标注配送方式）→ 暂计0，提示补录
+    ⭐ 2026-11-29 配送团队2优先：户外租赁门店自带装备+负责搭建，配送费按套餐人数固定价
+      （3人130/4人150/6人150/8人200/10人200），不受 setup==1 归零限制。
     注：青龙湖起步的滴滴/闪送费若未逐笔录入，这里会低估，属已知缺口。"""
+    if (o.get("delivery_team") or 1) == 2:
+        fees = (cfg or {}).get("team2_delivery_fees") or DEFAULT_CONFIG["team2_delivery_fees"]
+        p = int(people or 0)
+        # 人数档：向上取档（3人→130、4人→150、5人按6档150、7人按8档200、>10按10档200）
+        keys = sorted(int(k) for k in fees.keys())
+        grade = min((k for k in keys if k >= p), default=(max(keys) if keys else 10)) if keys else 10
+        amt = float(fees.get(str(grade), 0))
+        return amt, "配送团队2（租赁门店）%d人餐固定配送费 ¥%g" % (grade, amt)
     if setup == 1:
         return 0.0, "搭建单：配送含在搭建费内"
     dp = (o.get("delivery_person") or "").strip()
@@ -402,7 +416,7 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
     o/pkgs/dishes：批量预取时传入，避免逐单查库（未传则按原逻辑查）。"""
     cur = db.cursor()
     if o is None:
-        o = cur.execute("SELECT address, setup_flag, delivery_person, delivery_fee FROM orders WHERE id=?", (oid,)).fetchone()
+        o = cur.execute("SELECT address, setup_flag, delivery_person, delivery_fee, delivery_team FROM orders WHERE id=?", (oid,)).fetchone()
         o = dict(o) if o else {}
     address = (o.get("address") or "") or ""
     if pkgs is None:
@@ -425,14 +439,18 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
     labor_auto = _day_cutting_labor(db, oid, cfg, units, bulk=bulk)
     labor_detail = "当天切配人工（按天聚合）：首单¥%g + 每多一单¥%g" % (l_first, l_per)
     # —— 搭建费：仅搭建(全包)单；不搭建(半包/自送)不计 ——
-    if setup == 1:
+    # ⭐ 2026-11-29：团队2(租赁门店)自带装备自己搭，不付我们自己的搭建费 → outsource=0
+    if (o.get("delivery_team") or 1) == 2:
+        outsource_amount = 0.0
+        outsource_detail = "配送团队2：租赁门店自带装备并搭建，无我们的搭建费"
+    elif setup == 1:
         outsource_amount = round(units * out_price, 2)
         outsource_detail = "%d单 × ¥%g（%s）" % (units, out_price, (place or {}).get("name") or "默认价")
     else:
         outsource_amount = 0.0
         outsource_detail = "不搭建（半包/自送）：无搭建费"
-    # —— 配送费：仅不搭建单、且为平台配送；自提/老板送=0 ——
-    fuel_amount, fuel_detail = _delivery_cost(o, setup)
+    # —— 配送费：团队2(租赁门店)按套餐人数固定价；其余仅不搭建单且平台配送 ——
+    fuel_amount, fuel_detail = _delivery_cost(o, setup, people=r["people"], cfg=cfg)
     return {
         "food": {"amount": _food_cost(db, oid, o=o, pkgs=pkgs, dishes=dishes)},
         "outsource": {"amount": outsource_amount, "qty": units, "unit_price": out_price,
@@ -787,6 +805,7 @@ def period_overview(db, date_from=None, date_to=None, cfg=None, extra_clause="",
             "net_profit": p["net_profit"], "alert": p["alert"],
             "package_label": p.get("package_label", ""),
             "setup": p.get("setup"),
+            "delivery_team": (p.get("order") or {}).get("delivery_team") or 1,  # 配送团队（团队2自带装备无我们的搭建费，自检排除）
             "payment_status": p["payment_status"],
             "deposit_status": p.get("deposit_status"),
             "deposit": p["deposit"],
@@ -956,6 +975,7 @@ def period_real_profit(db, date_from=None, date_to=None, cfg=None, extra_clause=
             "net_profit": net_profit, "alert": level,
             "package_label": p.get("package_label", ""),
             "setup": p.get("setup"),
+            "delivery_team": (p.get("order") or {}).get("delivery_team") or 1,  # 配送团队（团队2自带装备无我们的搭建费，自检排除）
             "payment_status": p["payment_status"], "deposit_status": p.get("deposit_status"),
             "deposit": p["deposit"], "fixed_alloc": fixed_alloc, "by_kind": bk,
             "delivery_fee": (p.get("order") or {}).get("delivery_fee") or 0.0,

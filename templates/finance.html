@@ -1535,7 +1535,8 @@ function kpiProfit(){
     if(rev <= 0) sc.rev0.push(o);
     else if(food <= 0) sc.food0.push(o);
     if(dv > 0 && fuel <= 0) sc.delv.push(o);
-    if(o.setup === 1 && out <= 0) sc.setup.push(o);
+    // ⭐ 团队2(租赁门店)自带装备自己搭，搭建费本就是0，不算漏记
+    if(o.setup === 1 && out <= 0 && (o.delivery_team||1) !== 2) sc.setup.push(o);
   }
   const scHtml = (()=>{
     const rows = [];

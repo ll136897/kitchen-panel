@@ -183,6 +183,8 @@ def list_reserving_orders():
             FROM orders
             WHERE deleted_at IS NULL AND status IN ('pending','preparing')
               AND (COALESCE(booking_date,'') = '' OR booking_date >= ?)
+              -- ⭐ 2026-11-29：配送团队2自带装备(天幕/桌椅/炉盘/剪刀夹子/桌布)，不占我们库存
+              AND COALESCE(delivery_team,1) <> 2
             ORDER BY booking_date, booking_time
         """, (today_cst().isoformat(),)).fetchall()]
 
@@ -1720,6 +1722,7 @@ def calc_merged_prep(order_ids):
             if key not in tool_merge:
                 tool_merge[key] = {
                     "id": tl["id"], "name": tl["name"], "total": 0,
+                    "our_total": 0, "team2_total": 0,   # ⭐ 2026-11-29 团队2自带装备不占库存
                     "stock": tl["stock"], "threshold": tl["threshold"], "order_ids": [],
                     "per_package_samples": [], "total_packages": 0,
                     # 物理库存（未扣占用）；合并后用于还原"本批自己占掉的那部分"，避免假缺口
@@ -1729,6 +1732,11 @@ def calc_merged_prep(order_ids):
                     "tool_extra_order_ids": [],
                 }
             tool_merge[key]["total"] += tl["need"]
+            # ⭐ 团队2自带装备：单独记 our_total(我们自己的需求=占库存的) / team2_total(不占库存)
+            if (o.get("delivery_team") or 1) == 2:
+                tool_merge[key]["team2_total"] += tl["need"]
+            else:
+                tool_merge[key]["our_total"] += tl["need"]
             tool_merge[key]["order_ids"].append(o["id"])
             tool_merge[key]["per_package_samples"].append((tl.get("per_package"), tl.get("order_qty", 1)))
             tool_merge[key]["total_packages"] += tl.get("order_qty", 1)
@@ -1802,7 +1810,10 @@ def calc_merged_prep(order_ids):
         _total_stock = v.get("total_stock")
         if _total_stock is not None:
             v["stock"] = min(_total_stock, (v["stock"] or 0) + (v["total"] or 0))
-        v["shortage"] = max(0, v["total"] - v["stock"])
+        # ⭐ 2026-11-29：团队2自带装备不占库存——缺口按「我们自己的需求 our_total」算，
+        #    不是全部 total。例：15单需15顶天幕，其中团队2有3单 → 只按13顶判断库存够不够。
+        _our = v.get("our_total", v["total"])
+        v["shortage"] = max(0, _our - v["stock"])
         # ⭐ 合并后「➕加N」标记：所有来源单都追加了同一数量 → 显示具体数；混合/部分追加 → 不加标，避免误导
         _eq = set(v.get("tool_extra_qtys") or [])
         if _eq and len(_eq) == 1 and len(v.get("tool_extra_order_ids") or []) == len(v["order_ids"]):

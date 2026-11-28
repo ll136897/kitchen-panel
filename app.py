@@ -4233,6 +4233,8 @@ def export_setup_sheet():
                COALESCE(u.name, o.created_by_name) AS signer
         FROM orders o LEFT JOIN users u ON o.created_by = u.id
         WHERE o.booking_date=? AND o.status IN ('pending','preparing') AND o.deleted_at IS NULL
+          -- ⭐ 2026-11-29：配送团队2自带装备、租赁门店自己搭建，不进我们的搭建装备表
+          AND COALESCE(o.delivery_team,1) <> 2
           -- 任一套餐需要搭建（含「10人餐搭建+3人餐不搭建」式混单）即纳入搭建装备表；
           -- 不再靠 raw_text 不含「不搭建」粗筛（那样会把混单整单误排除）
           AND o.id IN (SELECT order_id FROM order_packages WHERE setup_flag = 1)
