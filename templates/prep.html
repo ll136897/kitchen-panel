@@ -296,6 +296,17 @@
   .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
   .board-meta .obd.on .obd-dot{background:#fff}
   .board-meta .obd:active{transform:scale(.94)}
+  /* ⭐ 2026-11-28 第二配送团队：收餐19点以后的单。反色标签(黑底白字)+可折叠。 */
+  .blate-toggle{font-size:11px;padding:1px 6px;border-radius:6px;font-weight:800;white-space:nowrap;cursor:pointer;
+    background:#2b3a4a;color:#fff;border:1px solid #2b3a4a;margin-left:5px;user-select:none;-webkit-tap-highlight-color:transparent}
+  .blate-toggle.folded{background:transparent;color:#2b3a4a;border-style:dashed}
+  .blate-toggle:active{transform:scale(.94)}
+  .brow.blate{background:#2b3a4a;border-color:#1b2632;color:#fff}          /* 整行反色：黑底白字 */
+  .brow.blate .bname,.brow.blate .bline2,.brow.blate .bline3,.brow.blate .btime,
+  .brow.blate .bnote,.brow.blate .bdetail,.brow.blate .bnum{color:#fff;opacity:1}
+  .brow.blate.bserved{background:#1c2733}                                  /* 已出餐的第二团队稍暗 */
+  .blate-tag{font-size:11px;padding:1px 5px;border-radius:6px;font-weight:800;flex:0 0 auto;white-space:nowrap;
+    background:#fff;color:#2b3a4a;border:1px solid #fff}                    /* 行内反色小标签(白底黑字,嵌在黑底行上) */
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（点开原始录入弹窗里的「出餐」按钮切换） */
@@ -553,6 +564,25 @@ function prepOwnerDot(o){
   const label = id==='0' ? '未标注' : prepOwnerSign(o.created_by_name);
   const cls = id==='0' ? 'who-none' : (label==='刘' ? 'who-me' : 'who-other');
   return `<span class="obd ${cls}"><i class="obd-dot"></i>${label}</span>`;
+}
+// ⭐ 2026-11-28：第二配送团队（收餐时间写19点以后的单）。反色标签 + 折叠开关。
+//    判定：pickup_time 里的小时数 ≥19，且不是系统模板句（模板「21点后加收每小时50元夜间服务费」
+//    含「服务费/夜间/超时」字样，那是超时收费说明、不是团队标记，必须排除，否则全库390单都会被误判）。
+let boardLateCollapsed = false;                  // false=展开(默认)；true=折叠隐藏第二团队单
+function boardIsLateTeam(o){
+  const s = String((o && o.pickup_time) || '');
+  if(!s || /服务费|夜间|超时|提前/.test(s)) return false;   // 排除模板默认句
+  const m = s.match(/(\d{1,2})\s*点/);
+  if(!m) {
+    const m2 = s.match(/(\d{1,2})\s*[:：]/);               // 兼容「19:00」写法
+    return m2 ? (parseInt(m2[1],10) >= 19) : false;
+  }
+  return parseInt(m[1],10) >= 19;
+}
+function toggleBoardLate(ev){
+  if(ev) ev.stopPropagation();
+  boardLateCollapsed = !boardLateCollapsed;
+  if(typeof renderBoard==='function') renderBoard((prepData && prepData.orders) || []);
 }
 // 归属筛选：只作用于简略表的订单行；抬头汇总始终按全量算（徽标本身是开关，不能被筛掉）
 let boardOwnerFilter = '';                       // ''=全部；否则=created_by 字符串（'0'=未标注）
@@ -1340,11 +1370,15 @@ function boardTogglePrep(oid, cur, ev){
   }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
 }
 
-function renderBoard(orders){
+function renderBoard(allOrders){
   const list=document.getElementById('boardList');
   const sumEl=document.getElementById('boardSum');
   if(!list||!sumEl) return;
-  orders = orders.slice().sort((a,b)=>{
+  // ⭐ 2026-11-28：第二团队单（收餐19点以后）分流。折叠时彻底移出，抬头汇总也只算未折叠的单
+  //    （用户明确要求：折叠后数据只剩没折叠的，方便给第一个团队截图时不带第二团队的数量）。
+  const lateAll = (allOrders||[]).filter(boardIsLateTeam);
+  let orders = boardLateCollapsed ? (allOrders||[]).filter(o=>!boardIsLateTeam(o)) : (allOrders||[]).slice();
+  orders = orders.sort((a,b)=>{
     const ta=boardTime(a)||'99:99', tb=boardTime(b)||'99:99';
     if(ta!==tb) return ta<tb?-1:1;
     return (a.id||0)-(b.id||0);
@@ -1359,6 +1393,10 @@ function renderBoard(orders){
     let m=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`;
     if(totalPeople>0) m+=`<span class="bsum-sep">·</span><span class="bsum-ppl">${totalPeople}人</span>`;
     if(ob) m+=ob;
+    // ⭐ 第二团队开关（仅当天有19点后单时出现）：展开=反色高亮可点折叠；折叠=虚线提示可点展开
+    if(lateAll.length){
+      m += `<span class="blate-toggle${boardLateCollapsed?' folded':''}" onclick="toggleBoardLate(event)" title="${boardLateCollapsed?'点这里 → 展开第二团队的单':'点这里 → 折叠第二团队(截图给第一团队时隐藏)'}">🌙第二团队${lateAll.length}单${boardLateCollapsed?'（已折叠·点展开）':'▾'}</span>`;
+    }
     metaEl.innerHTML=m;
   }
   // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
@@ -1409,11 +1447,14 @@ function renderBoard(orders){
     const noteLine = (note||tagHtml)
       ? `<div class="bline4">${note?`<span class="bnote">📝 ${note}</span>`:''}${tagHtml}</div>` : '';
     const addrLine = `<div class="bline3">📍 ${o.addr_main||'—'}${detailHtml}</div>`;
-    return `<div class="brow ${served?'bserved':(done?'bdone':'')}" onclick="showRaw(${o.id})" title="${served?'已出餐（点开可撤回）':'点一下 → 看这单原始录入信息'}">
+    // ⭐ 2026-11-28：第二团队单——整行反色(黑底白字)+行1「🌙第二团队」标签，与第一团队一眼区分
+    const isLate = boardIsLateTeam(o);
+    const lateTag = isLate ? '<span class="blate-tag">🌙第二团队</span>' : '';
+    return `<div class="brow ${isLate?'blate':''} ${served?'bserved':(done?'bdone':'')}" onclick="showRaw(${o.id})" title="${served?'已出餐（点开可撤回）':'点一下 → 看这单原始录入信息'}">
       <div class="bstat ${done?'on':boardLocClass(o)}" title="${done?'已备餐（点一下改回未备）':'未备餐（点一下标记已备）'} · ${boardIsLocal(o)?'青龙湖二期·本店':'其他地址'}${boardIsLocal(o)?'':'（需提前1小时送）'}"
            onclick="boardTogglePrep(${o.id},'${o.status||'pending'}',event)"></div>
       <div class="bmain">
-        <div class="bline1"><span class="bname">👤 ${o.contact_name||'—'}</span>${servedTag}${halfHtml}${whoHtml}<span class="btime">${t||'—'}</span></div>
+        <div class="bline1"><span class="bname">👤 ${o.contact_name||'—'}</span>${servedTag}${halfHtml}${whoHtml}${lateTag}<span class="btime">${t||'—'}</span></div>
         <div class="bline2">🍱 ${boardPkgTxt(o).replace(/(\d+)人餐/g,'<span class="bnum">$1</span>人餐')}</div>
         ${addrLine}
         ${noteLine}
