@@ -275,9 +275,12 @@
   .board-sum{flex:1 1 auto;min-width:0;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;line-height:1.25}
   .bsum-cnt{color:#8a7f75;font-weight:700;font-size:12.5px}
   .bsum-ppl{color:#2d6cdf;font-weight:700;font-size:12.5px}
-  .bsum-pkg{font-weight:800;font-size:13px;white-space:nowrap}
-  /* 手机：套餐独占整行（370px 一次排完 5 个套餐），第一排仍是单/人/归属 */
-  @media(max-width:600px){ .board-sum{flex:0 0 100%;flex-wrap:wrap;gap:5px 8px;margin-top:1px} }
+  .bsum-pkg{font-weight:800;font-size:13px;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  /* 手机：套餐独占整行（2026-11-29 起第二排=总单数+套餐）。
+     ⭐ 第二排强制不换行(flex-wrap:nowrap)保证抬头永远两排：单数 12px + 套餐 chip 12px + gap 5px，
+        5 档套餐最宽约 310px < 360px 屏；极端超宽时 chip 压缩出省略号兜底，绝不折成第三排 */
+  @media(max-width:600px){ .board-sum{flex:0 0 100%;flex-wrap:nowrap;gap:5px;margin-top:1px}
+    .bsum-pkg{font-size:12px} }
   /* 抬头上方留白压掉，把内容整体上提 */
   #boardCard{padding-top:9px}
   /* 归属人订单数（孙6 刘6）：彩色小徽标，紧跟总人数之后 */
@@ -1427,17 +1430,15 @@ function renderBoard(allOrders){
     return (a.id||0)-(b.id||0);
   });
   const totalPeople=orders.reduce((s,o)=>s+boardPeople(o),0);
-  // ① 第一排固定顺序：总单数 → 总人数 → 归属人（用户 2026-11-14 定，套餐不插中间）
+  // ① 第一排（2026-11-29 用户改版）：总人数 → 归属人 → 团队1/团队2
   //    ⚠️ 抬头全部按「全量 orders」算：徽标是筛选开关，不能随筛选消失，否则无法取消/切换
   const metaEl=document.getElementById('boardMeta');
   const ob=ownerBreakdown(orders);          // 如 孙6 刘6（按归属人各自多少单）
   if(metaEl){
-    const clr = boardOwnerFilter ? ' onclick="clearBoardOwner(event)" title="点这里 → 看全部（当前只看某人的单）"' : '';
-    let m=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`;
-    if(totalPeople>0) m+=`<span class="bsum-sep">·</span><span class="bsum-ppl">${totalPeople}人</span>`;
-    if(ob) m+=ob;
-    // ⭐ 团队开关（归属徽标右边）：「搭建」徽标 ×2，红底=团队1 / 蓝底=团队2。
-    //    直接用 .obd 同款结构（圆点+文字），尺寸样式与归属徽标完全一致，不会挤换行。
+    let m='';
+    if(totalPeople>0) m+=`<span class="bsum-ppl">${totalPeople}人</span>`;
+    if(ob) m+=(totalPeople>0?'<span class="bsum-sep">·</span>':'')+ob;
+    // ⭐ 团队开关（归属徽标右边）：红底=团队1 / 蓝底=团队2，.obd 同款结构尺寸。
     //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部
     m += `<span class="obd team-toggle t1${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
          ` title="团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
@@ -1447,14 +1448,17 @@ function renderBoard(allOrders){
          ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>团队2</span>`;
     metaEl.innerHTML=m;
   }
-  // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
-  //    电脑同排接在归属后，手机由 CSS 让 .board-sum 独占第二行（总高度 ≤ 两排字）
+  // ② 第二排（2026-11-29 用户改版）：总单数挪到套餐排开头（不带 · 分隔，省宽度），
+  //    之后是套餐按「人数上限」归类合计（半包也计入，算份数非搭建）。
+  //    ⭐ 保证永远一排：CSS 里第二排 nowrap + 套餐 chip 可压缩(超宽时末位省略号兜底，正常 5 档套餐内不触发)
   const pkgMap={};
   orders.forEach(o=>{(o.packages||[]).forEach(p=>{const n=p.people||0,q=p.quantity||1;if(n)pkgMap[n]=(pkgMap[n]||0)+q;});});
   const pkgKeys=Object.keys(pkgMap).map(Number).sort((a,b)=>a-b);
   // 颜色盘：每个套餐一种不同颜色（按人数排序取色，保证稳定不乱跳）
   const palette=['#e67e22','#2d6cdf','#27ae60','#c0392b','#8e44ad','#16a085','#d35400','#2980b9'];
-  sumEl.innerHTML=pkgKeys.map((k,i)=>`<span class="bsum-pkg" style="color:${palette[i%palette.length]}">${k}人餐×${pkgMap[k]}</span>`).join('');
+  const clr = boardOwnerFilter ? ' onclick="clearBoardOwner(event)" title="点这里 → 看全部（当前只看某人的单）"' : '';
+  sumEl.innerHTML=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`+
+    pkgKeys.map((k,i)=>`<span class="bsum-pkg" style="color:${palette[i%palette.length]}">${k}人餐×${pkgMap[k]}</span>`).join('');
   // ③ 归属筛选：只过滤下面要渲染的订单行；抬头汇总不变
   //    若选中的归属在当天数据里已不存在（换日期/数据刷新），自动复位，避免"空白表无入口"
   if(boardOwnerFilter && !orders.some(o=>boardOwnerKey(o)===boardOwnerFilter)) boardOwnerFilter='';
