@@ -296,8 +296,8 @@
   .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
   .board-meta .obd.on .obd-dot{background:#fff}
   .board-meta .obd:active{transform:scale(.94)}
-  /* ⭐ 2026-11-29 用户定稿：抬头配送团队开关=两个「配送」文字徽标（emoji 和归属徽标风格对不齐，弃用），
-     红底=配送团队1 / 蓝底=配送团队2；尺寸/圆角/内边距/字重与归属徽标 .obd 完全一致；off=熄灭态(变淡+去色) */
+  /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个「搭建」文字徽标（emoji 和归属徽标风格对不齐，弃用；2026-11-29晚再改：团队2只搭建不配送，文字不叫配送），
+     红底=团队1 / 蓝底=团队2，徽标文字「搭建」（2026-11-29用户改：团队2只负责搭建不负责配送，不叫配送团队）；尺寸/圆角/内边距/字重与归属徽标 .obd 完全一致；off=熄灭态(变淡+去色) */
   .board-meta .team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
     display:inline-flex;align-items:center;font-size:12px;padding:1px 6px;border-radius:6px;font-weight:800;
     white-space:nowrap;margin-left:6px;border:1px solid transparent}
@@ -549,8 +549,8 @@
       <!-- ⭐ 2026-11-28 用户定顺序：分配团队太阳 → 分配团队月亮 → 删除 → 备餐明细
            2026-11-29：四个按键统一「图标+短文案」同款样式（之前太阳键只剩图标、月亮键图标+长文案不统一）；
            「出餐」按键按用户要求取消（弹窗里不再放出餐，排版也不再被挤乱） -->
-      <button class="os-btn ghost" id="rawTeamSun" onclick="rawAssignTeam(1)" title="分配给配送团队1（太阳）">☀️ 分配太阳</button>
-      <button class="os-btn ghost" id="rawTeamMoon" onclick="rawAssignTeam(2)" title="分配给配送团队2（月亮）">🌙 分配月亮</button>
+      <button class="os-btn ghost" id="rawTeamSun" onclick="rawAssignTeam(1)" title="分配给团队1（太阳）">☀️ 分配太阳</button>
+      <button class="os-btn ghost" id="rawTeamMoon" onclick="rawAssignTeam(2)" title="分配给团队2（月亮）">🌙 分配月亮</button>
       <button class="os-btn danger" id="rawDeleteBtn" onclick="rawPurge()" title="彻底删除原订单（不可恢复，与订单页彻底删除一样）">🗑 删除</button>
       <button class="os-btn primary" onclick="rawToFocus()">📋 备餐明细</button>
     </div>
@@ -1429,14 +1429,14 @@ function renderBoard(allOrders){
     let m=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`;
     if(totalPeople>0) m+=`<span class="bsum-sep">·</span><span class="bsum-ppl">${totalPeople}人</span>`;
     if(ob) m+=ob;
-    // ⭐ 配送团队开关（归属徽标右边，同类型同大小）：「配送」文字徽标，红底=团队1 / 蓝底=团队2
-    //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部（emoji 图标与归属徽标风格对不齐，用户定改文字）
+    // ⭐ 团队开关（归属徽标右边，同类型同大小）：「搭建」文字徽标，红底=团队1 / 蓝底=团队2
+    //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部（2026-11-29用户改：团队2只搭建不配送，文字不叫配送）
     m += `<span class="team-toggle t1${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
-         ` title="配送团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}">配送</span>` +
+         ` title="搭建团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}">搭建</span>` +
          `<span class="team-toggle t2${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
-         ` title="配送团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}">配送</span>`;
+         ` title="搭建团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}">搭建</span>`;
     metaEl.innerHTML=m;
   }
   // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
@@ -1991,7 +1991,7 @@ function rawAssignTeam(team){
   .then(r=>r.json()).then(d=>{
     if(!d || !d.ok){ if(typeof showToast==='function') showToast((d&&d.msg)||'操作失败'); return; }
     o.delivery_team = team;
-    if(typeof showToast==='function') showToast(team===1?'已分配给 ☀️ 配送团队1':'已分配给 🌙 配送团队2');
+    if(typeof showToast==='function') showToast(team===1?'已分配给 ☀️ 团队1':'已分配给 🌙 团队2');
     if(currentMode==='board' && typeof renderBoard==='function') renderBoard((prepData&&prepData.orders)||[]);
   }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
 }
