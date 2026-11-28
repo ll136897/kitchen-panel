@@ -296,9 +296,9 @@
   .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
   .board-meta .obd.on .obd-dot{background:#fff}
   .board-meta .obd:active{transform:scale(.94)}
-  /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个「搭建」徽标，**直接复用归属徽标 .obd 的结构和尺寸**
+  /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个徽标，**直接复用归属徽标 .obd 的结构和尺寸**
      （11px 字号 / padding 0 5px / margin-left 2px / 圆点，与 .board-meta .obd 完全同一套规则），
-     红底=团队1 / 蓝底=团队2；之前单开一套样式(12px/更宽边距)比归属徽标大，把抬头挤成三排——弃用。
+     红底=团队1 / 蓝底=团队2（文字随用户最新定稿「团队1/团队2」）；抬头必须保持两排。
      off=熄灭态(变淡+去色) */
   .board-meta .obd.team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
   .board-meta .obd.team-toggle:focus-visible{outline:2px solid #2d6cdf;outline-offset:1px}
@@ -1439,10 +1439,10 @@ function renderBoard(allOrders){
     //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部
     m += `<span class="obd team-toggle t1${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
          ` title="团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}"><i class="obd-dot"></i>搭建</span>` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}"><i class="obd-dot"></i>团队1</span>` +
          `<span class="obd team-toggle t2${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
          ` title="团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>搭建</span>`;
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>团队2</span>`;
     metaEl.innerHTML=m;
   }
   // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
