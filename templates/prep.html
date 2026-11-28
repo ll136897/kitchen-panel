@@ -296,16 +296,17 @@
   .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
   .board-meta .obd.on .obd-dot{background:#fff}
   .board-meta .obd:active{transform:scale(.94)}
-  /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个「搭建」文字徽标（emoji 和归属徽标风格对不齐，弃用；2026-11-29晚再改：团队2只搭建不配送，文字不叫配送），
-     红底=团队1 / 蓝底=团队2，徽标文字「搭建」（2026-11-29用户改：团队2只负责搭建不负责配送，不叫配送团队）；尺寸/圆角/内边距/字重与归属徽标 .obd 完全一致；off=熄灭态(变淡+去色) */
-  .board-meta .team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
-    display:inline-flex;align-items:center;font-size:12px;padding:1px 6px;border-radius:6px;font-weight:800;
-    white-space:nowrap;margin-left:6px;border:1px solid transparent}
-  .board-meta .team-toggle + .team-toggle{margin-left:4px}
-  .board-meta .team-toggle.t1{background:#e74c3c;color:#fff;border-color:#c0392b}
-  .board-meta .team-toggle.t2{background:#2d6cdf;color:#fff;border-color:#1e5bb8}
-  .board-meta .team-toggle:active{transform:scale(.94)}
-  .board-meta .team-toggle.off{opacity:.28;filter:grayscale(1)}
+  /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个「搭建」徽标，**直接复用归属徽标 .obd 的结构和尺寸**
+     （11px 字号 / padding 0 5px / margin-left 2px / 圆点，与 .board-meta .obd 完全同一套规则），
+     红底=团队1 / 蓝底=团队2；之前单开一套样式(12px/更宽边距)比归属徽标大，把抬头挤成三排——弃用。
+     off=熄灭态(变淡+去色) */
+  .board-meta .obd.team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+  .board-meta .obd.team-toggle:focus-visible{outline:2px solid #2d6cdf;outline-offset:1px}
+  .board-meta .obd.team-toggle:active{transform:scale(.94)}
+  .board-meta .obd.team-toggle.off{opacity:.28;filter:grayscale(1)}
+  .board-meta .obd.t1{background:#e74c3c;color:#fff;border:1px solid #c0392b}
+  .board-meta .obd.t2{background:#2d6cdf;color:#fff;border:1px solid #1e5bb8}
+  .board-meta .obd.t1 .obd-dot,.board-meta .obd.t2 .obd-dot{background:#fff}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（served 状态在订单页切换，简略表只读展示） */
@@ -1429,14 +1430,15 @@ function renderBoard(allOrders){
     let m=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`;
     if(totalPeople>0) m+=`<span class="bsum-sep">·</span><span class="bsum-ppl">${totalPeople}人</span>`;
     if(ob) m+=ob;
-    // ⭐ 团队开关（归属徽标右边，同类型同大小）：「搭建」文字徽标，红底=团队1 / 蓝底=团队2
-    //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部（2026-11-29用户改：团队2只搭建不配送，文字不叫配送）
-    m += `<span class="team-toggle t1${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
-         ` title="搭建团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}">搭建</span>` +
-         `<span class="team-toggle t2${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
-         ` title="搭建团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}">搭建</span>`;
+    // ⭐ 团队开关（归属徽标右边）：「搭建」徽标 ×2，红底=团队1 / 蓝底=团队2。
+    //    直接用 .obd 同款结构（圆点+文字），尺寸样式与归属徽标完全一致，不会挤换行。
+    //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部
+    m += `<span class="obd team-toggle t1${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
+         ` title="团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}"><i class="obd-dot"></i>搭建</span>` +
+         `<span class="obd team-toggle t2${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
+         ` title="团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
+         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>搭建</span>`;
     metaEl.innerHTML=m;
   }
   // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
