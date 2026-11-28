@@ -503,9 +503,10 @@
   <!-- 简略备餐表：固定按「备餐批次」排（时间档 → 套餐规格 → 备餐时间）。
        已移除原来的分组切换（时间/套餐/地点/出餐/送达）——只留这一套，更精简。 -->
   <div class="card" id="boardCard">
-    <!-- ⭐ 2026-11-29 用户定稿：去掉「🧾 简略备餐表」标题（含绿点）——5 个字占宽导致抬头挤成三排，
-         去掉后抬头只剩两排：第一排 总单数·总人数·归属·团队1团队2，第二排 套餐 -->
+    <!-- ⭐ 2026-11-29 用户定稿：标题「简略表」放回第一排开头（不带🧾和绿点，省宽度）。
+         JS 自适应：放不下逐级缩短 简略表→略表→略→隐藏，机制上保证抬头永远两排 -->
     <h3 class="board-h">
+      <span id="boardTitle" class="board-title" style="flex:0 0 auto">简略表</span>
       <span id="boardMeta" class="board-meta"></span>
       <span id="boardSum" class="board-sum"></span></h3>
     <div id="boardList"></div>
@@ -1447,6 +1448,18 @@ function renderBoard(allOrders){
          ` title="团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
          ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>团队2</span>`;
     metaEl.innerHTML=m;
+    // ⭐ 标题自适应（2026-11-29 用户定）：「简略表」放得下就全显，放不下逐级缩短 略表→略→隐藏，
+    //    判断方式=标题宽+抬头宽+间距 是否 ≤ 第一排可用宽，绝不让它把抬头挤成三排
+    const titleEl=document.getElementById('boardTitle');
+    if(titleEl){
+      const avail=metaEl.parentElement.clientWidth || 360;
+      const steps=['简略表','略表','略',''];
+      for(const t of steps){
+        titleEl.textContent=t;
+        titleEl.style.display=t?'':'none';
+        if(titleEl.offsetWidth + metaEl.offsetWidth + 12 <= avail) break;
+      }
+    }
   }
   // ② 第二排（2026-11-29 用户改版）：总单数挪到套餐排开头（不带 · 分隔，省宽度），
   //    之后是套餐按「人数上限」归类合计（半包也计入，算份数非搭建）。

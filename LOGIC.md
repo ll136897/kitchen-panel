@@ -626,7 +626,7 @@
   - ⚠️ **没有复用 `prepBy`/`setPrepBy`**：那是走服务端 `/api/prep/merged?by=` 的全局筛选（影响所有页面数据、会重新拉接口）；这里要的是简略表内即时筛选、抬头 totals 不变，两者语义不同，各管各的。
   - 实测：真实模板抽出的 JS 模拟点击（点孙→6 行 / 再点→12 行 / 点刘→6 行 / 点 N单→12 行，抬头 totals 与套餐数全程不变）+ headless 手机 390 模拟点击（`rows=6`、`onCount=1`、`lines=2`、`h3H=41`、`scrollW<=clientW`）。
 - 2026-11-14（简略表抬头）：定三条硬约束：① 第一排顺序；② **上下空间不超过两排字**；③ 行距压到最小。
-- 2026-11-29（抬头改版 · **现行定稿**）：①「🧾 简略备餐表」标题整删；② **总单数从第一排挪到第二排开头**（不带 · 分隔直接接套餐，归属筛选时的"点单数看全部"入口跟着挪）；第一排=**总人数 · 归属人 · 团队1(红)/团队2(蓝)徽标**，第二排=**总单数 + 套餐合计**；③ **第二排强制 nowrap**（手机 chip 12px/gap 5px，chip 可压缩出省略号兜底），从机制上保证抬头永远两排。
+- 2026-11-29（抬头改版 · **现行定稿**）：①「🧾 简略备餐表」标题整删；② **总单数从第一排挪到第二排开头**（不带 · 分隔直接接套餐，归属筛选时的"点单数看全部"入口跟着挪）；第一排=**标题「简略表」+ 总人数 · 归属人 · 团队1(红)/团队2(蓝)徽标**，第二排=**总单数 + 套餐合计**；③ **第二排强制 nowrap**（手机 chip 12px/gap 5px，chip 可压缩出省略号兜底）；④ **标题自适应**（2026-11-29 用户定）：「简略表」放回第一排开头（不带🧾/绿点），放不下逐级缩短 简略表→略表→略→隐藏——判断=标题宽+抬头宽+间距≤第一排可用宽（ fit 逻辑在 renderBoard 里），从机制上保证抬头永远两排。
   - ⭐ **根因**：不是套餐太多，是**套餐被 flex 挤在标题右边只剩 152px**（真机 390）。让 `.board-sum` 拿到整行宽度就能一排排完 5 个套餐。
   - **现行结构**：`#boardMeta` 顺序写死 = `<span class="bsum-cnt">N单</span> · <span class="bsum-ppl">N人</span> + ownerBreakdown(孙6 刘6)`；`#boardSum` 只放**全部套餐**（`pkgKeys.map` 一次排完，**不再切每排 2 个**、不再有 `.bsum-row`）。归属由 `renderBoard` 拼进 `#boardMeta`，**不在套餐区**。
   - **两端布局**：`.card h3.board-h{flex-wrap:wrap;align-items:center;line-height:1.25;gap:6px;margin:0 0 4px}`；`.board-sum{flex:1 1 auto;flex-direction:row;flex-wrap:nowrap;gap:6px}` → **电脑同排**（1 行 18px）；`@media(max-width:600px){.board-sum{flex:0 0 100%;flex-wrap:wrap;gap:5px 8px;margin-top:1px}}` → **手机套餐独占第二行**（2 行 41px）。`#boardCard{padding-top:9px}`（原 18/14）把抬头整体上提，文字离上框 10px。
