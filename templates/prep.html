@@ -296,17 +296,15 @@
   .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
   .board-meta .obd.on .obd-dot{background:#fff}
   .board-meta .obd:active{transform:scale(.94)}
-  /* ⭐ 2026-11-28 第二配送团队：收餐19点以后的单。反色标签(黑底白字)+可折叠。 */
-  .blate-toggle{font-size:11px;padding:1px 6px;border-radius:6px;font-weight:800;white-space:nowrap;cursor:pointer;
-    background:#2b3a4a;color:#fff;border:1px solid #2b3a4a;margin-left:5px;user-select:none;-webkit-tap-highlight-color:transparent}
-  .blate-toggle.folded{background:transparent;color:#2b3a4a;border-style:dashed}
-  .blate-toggle:active{transform:scale(.94)}
-  .brow.blate{background:#2b3a4a;border-color:#1b2632;color:#fff}          /* 整行反色：黑底白字 */
-  .brow.blate .bname,.brow.blate .bline2,.brow.blate .bline3,.brow.blate .btime,
-  .brow.blate .bnote,.brow.blate .bdetail,.brow.blate .bnum{color:#fff;opacity:1}
-  .brow.blate.bserved{background:#1c2733}                                  /* 已出餐的第二团队稍暗 */
-  .blate-tag{font-size:11px;padding:1px 5px;border-radius:6px;font-weight:800;flex:0 0 auto;white-space:nowrap;
-    background:#fff;color:#2b3a4a;border:1px solid #fff}                    /* 行内反色小标签(白底黑字,嵌在黑底行上) */
+  /* ⭐ 2026-11-28 配送团队切换：太阳=团队1 / 月亮=团队2，与归属徽标同款，三态切换筛选 */
+  .board-meta .team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
+    font-size:12px;padding:1px 6px;border-radius:6px;font-weight:800;white-space:nowrap;margin-left:5px;
+    border:1px solid #d9cfff;background:#fff}
+  .board-meta .team-toggle:active{transform:scale(.94)}
+  .board-meta .team-toggle.off{opacity:.32;filter:grayscale(1)}
+  /* 每行团队小图标：☀️团队1 / 🌙团队2，与抬头切换图标对应 */
+  .bteam-tag{font-size:11px;flex:0 0 auto;white-space:nowrap;opacity:.85}
+  .bteam-tag.sun{opacity:.7}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（点开原始录入弹窗里的「出餐」按钮切换） */
@@ -525,13 +523,16 @@
   <div class="os-sheet" id="rawSheet" role="dialog" aria-modal="true" aria-labelledby="rawTitle">
     <div class="os-head">
       <div class="os-title" id="rawTitle">原始录入</div>
+      <button class="os-btn ghost" id="rawServeBtn" onclick="rawToggleServed()" style="font-size:11px;padding:2px 7px">✅ 出餐</button>
       <button class="os-close" onclick="closeRaw()" aria-label="关闭">✕</button>
     </div>
     <div class="os-body" id="rawBody"></div>
-    <div class="os-foot">
-      <button class="os-btn ghost" onclick="closeRaw()">关闭</button>
-      <button class="os-btn primary" id="rawServeBtn" onclick="rawToggleServed()">✅ 出餐</button>
-      <button class="os-btn ghost" onclick="rawToFocus()">📋 备餐明细</button>
+    <div class="os-foot" id="rawFoot">
+      <!-- ⭐ 2026-11-28 用户定顺序：分配团队太阳 → 分配团队月亮 → 删除 → 备餐明细 -->
+      <button class="os-btn ghost" id="rawTeamSun" onclick="rawAssignTeam(1)" title="分配给配送团队1（太阳）">☀️ 分配团队太阳</button>
+      <button class="os-btn ghost" id="rawTeamMoon" onclick="rawAssignTeam(2)" title="分配给配送团队2（月亮）">🌙 分配团队月亮</button>
+      <button class="os-btn danger" id="rawDeleteBtn" onclick="rawPurge()" title="彻底删除原订单（不可恢复，与订单页彻底删除一样）">🗑 删除</button>
+      <button class="os-btn primary" onclick="rawToFocus()">📋 备餐明细</button>
     </div>
   </div>
 </div>
@@ -565,23 +566,14 @@ function prepOwnerDot(o){
   const cls = id==='0' ? 'who-none' : (label==='刘' ? 'who-me' : 'who-other');
   return `<span class="obd ${cls}"><i class="obd-dot"></i>${label}</span>`;
 }
-// ⭐ 2026-11-28：第二配送团队（收餐时间写19点以后的单）。反色标签 + 折叠开关。
-//    判定：pickup_time 里的小时数 ≥19，且不是系统模板句（模板「21点后加收每小时50元夜间服务费」
-//    含「服务费/夜间/超时」字样，那是超时收费说明、不是团队标记，必须排除，否则全库390单都会被误判）。
-let boardLateCollapsed = false;                  // false=展开(默认)；true=折叠隐藏第二团队单
-function boardIsLateTeam(o){
-  const s = String((o && o.pickup_time) || '');
-  if(!s || /服务费|夜间|超时|提前/.test(s)) return false;   // 排除模板默认句
-  const m = s.match(/(\d{1,2})\s*点/);
-  if(!m) {
-    const m2 = s.match(/(\d{1,2})\s*[:：]/);               // 兼容「19:00」写法
-    return m2 ? (parseInt(m2[1],10) >= 19) : false;
-  }
-  return parseInt(m[1],10) >= 19;
-}
-function toggleBoardLate(ev){
+// ⭐ 2026-11-28 新方案：配送团队筛选（手动分配，不再靠收餐时间猜）
+//    delivery_team: 1=太阳(团队1) 2=月亮(团队2)。默认1。
+//    抬头图标三态循环：0=都亮(看全部) → 1=只太阳亮(团队1) → 2=只月亮亮(团队2) → 0。
+let boardTeamFilter = 0;
+function boardTeamKey(o){ return (o && o.delivery_team) ? Number(o.delivery_team) : 1; }
+function toggleBoardTeam(ev){
   if(ev) ev.stopPropagation();
-  boardLateCollapsed = !boardLateCollapsed;
+  boardTeamFilter = boardTeamFilter===0 ? 1 : (boardTeamFilter===1 ? 2 : 0);
   if(typeof renderBoard==='function') renderBoard((prepData && prepData.orders) || []);
 }
 // 归属筛选：只作用于简略表的订单行；抬头汇总始终按全量算（徽标本身是开关，不能被筛掉）
@@ -960,7 +952,7 @@ document.addEventListener('visibilitychange', ()=>{
 //    部署后代码一变 → key 自动变 → 旧的 localStorage 数据自然失效，无需手动清缓存。
 //    这是「改了一处不改其他」（服务端规则改了、浏览器旧数据盖住新结果）的根治。
 var CODE_VER = {{ code_ver|default('0')|tojson }};
-function prepCacheKey(d){ return 'prep_cache_v18_' + CODE_VER + '_' + d; }  // v18=2026-11-27 +1桌子加号连续+蛋卷桌按套餐种类分组(10+6=5桌)
+function prepCacheKey(d){ return 'prep_cache_v19_' + CODE_VER + '_' + d; }  // v19=2026-11-28 配送团队delivery_team字段+三态筛选  // v18=2026-11-27 +1桌子加号连续+蛋卷桌按套餐种类分组(10+6=5桌)
 function prepCacheSave(d, data){
   try{ localStorage.setItem(prepCacheKey(d), JSON.stringify({t: Date.now(), data: data})); }catch(e){}
 }
@@ -1374,10 +1366,9 @@ function renderBoard(allOrders){
   const list=document.getElementById('boardList');
   const sumEl=document.getElementById('boardSum');
   if(!list||!sumEl) return;
-  // ⭐ 2026-11-28：第二团队单（收餐19点以后）分流。折叠时彻底移出，抬头汇总也只算未折叠的单
-  //    （用户明确要求：折叠后数据只剩没折叠的，方便给第一个团队截图时不带第二团队的数量）。
-  const lateAll = (allOrders||[]).filter(boardIsLateTeam);
-  let orders = boardLateCollapsed ? (allOrders||[]).filter(o=>!boardIsLateTeam(o)) : (allOrders||[]).slice();
+  // ⭐ 2026-11-28：配送团队筛选（太阳/月亮三态）。筛选后抬头汇总也只算当前团队的单
+  //    （截图给某团队时不带另一团队的数量）。
+  let orders = (allOrders||[]).filter(o=> boardTeamFilter===0 || boardTeamKey(o)===boardTeamFilter);
   orders = orders.sort((a,b)=>{
     const ta=boardTime(a)||'99:99', tb=boardTime(b)||'99:99';
     if(ta!==tb) return ta<tb?-1:1;
@@ -1393,10 +1384,13 @@ function renderBoard(allOrders){
     let m=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`;
     if(totalPeople>0) m+=`<span class="bsum-sep">·</span><span class="bsum-ppl">${totalPeople}人</span>`;
     if(ob) m+=ob;
-    // ⭐ 第二团队开关（仅当天有19点后单时出现）：展开=反色高亮可点折叠；折叠=虚线提示可点展开
-    if(lateAll.length){
-      m += `<span class="blate-toggle${boardLateCollapsed?' folded':''}" onclick="toggleBoardLate(event)" title="${boardLateCollapsed?'点这里 → 展开第二团队的单':'点这里 → 折叠第二团队(截图给第一团队时隐藏)'}">🌙第二团队${lateAll.length}单${boardLateCollapsed?'（已折叠·点展开）':'▾'}</span>`;
-    }
+    // ⭐ 配送团队三态切换图标（归属徽标右边）：☀️太阳=团队1 / 🌙月亮=团队2
+    //    都亮=看全部；点一下月亮灭只看太阳；再点太阳灭只看月亮；再点回都亮
+    const teamTip = boardTeamFilter===0 ? '现在看全部团队 · 点一下→只看团队1(太阳)'
+      : boardTeamFilter===1 ? '现在只看团队1(太阳) · 点一下→只看团队2(月亮)'
+      : '现在只看团队2(月亮) · 点一下→看全部';
+    m += `<span class="team-toggle" onclick="toggleBoardTeam(event)" title="${teamTip}">` +
+         `<span class="${boardTeamFilter===2?'off':''}">☀️</span><span class="${boardTeamFilter===1?'off':''}">🌙</span></span>`;
     metaEl.innerHTML=m;
   }
   // ② 套餐按「人数上限」归类合计（半包也计入，算份数非搭建），一次排完不切排：
@@ -1447,14 +1441,14 @@ function renderBoard(allOrders){
     const noteLine = (note||tagHtml)
       ? `<div class="bline4">${note?`<span class="bnote">📝 ${note}</span>`:''}${tagHtml}</div>` : '';
     const addrLine = `<div class="bline3">📍 ${o.addr_main||'—'}${detailHtml}</div>`;
-    // ⭐ 2026-11-28：第二团队单——整行反色(黑底白字)+行1「🌙第二团队」标签，与第一团队一眼区分
-    const isLate = boardIsLateTeam(o);
-    const lateTag = isLate ? '<span class="blate-tag">🌙第二团队</span>' : '';
-    return `<div class="brow ${isLate?'blate':''} ${served?'bserved':(done?'bdone':'')}" onclick="showRaw(${o.id})" title="${served?'已出餐（点开可撤回）':'点一下 → 看这单原始录入信息'}">
+    // ⭐ 2026-11-28：每单显示所属团队小图标（☀️团队1/🌙团队2），与抬头切换图标对应，嵌在时间旁不占版面
+    const teamTag = boardTeamKey(o)===2 ? '<span class="bteam-tag" title="配送团队2（月亮）">🌙</span>'
+      : '<span class="bteam-tag sun" title="配送团队1（太阳）">☀️</span>';
+    return `<div class="brow ${served?'bserved':(done?'bdone':'')}" onclick="showRaw(${o.id})" title="${served?'已出餐（点开可撤回）':'点一下 → 看这单原始录入信息'}">
       <div class="bstat ${done?'on':boardLocClass(o)}" title="${done?'已备餐（点一下改回未备）':'未备餐（点一下标记已备）'} · ${boardIsLocal(o)?'青龙湖二期·本店':'其他地址'}${boardIsLocal(o)?'':'（需提前1小时送）'}"
            onclick="boardTogglePrep(${o.id},'${o.status||'pending'}',event)"></div>
       <div class="bmain">
-        <div class="bline1"><span class="bname">👤 ${o.contact_name||'—'}</span>${servedTag}${halfHtml}${whoHtml}${lateTag}<span class="btime">${t||'—'}</span></div>
+        <div class="bline1"><span class="bname">👤 ${o.contact_name||'—'}</span>${servedTag}${halfHtml}${whoHtml}${teamTag}<span class="btime">${t||'—'}</span></div>
         <div class="bline2">🍱 ${boardPkgTxt(o).replace(/(\d+)人餐/g,'<span class="bnum">$1</span>人餐')}</div>
         ${addrLine}
         ${noteLine}
@@ -1936,11 +1930,44 @@ function rawToFocus(){ const oid=_rawOid; closeRaw(); if(oid) enterFocus(oid); }
 // 「出餐」按钮：切换该单 served（简略表整行变灰=已出餐）。双击不稳(单击已弹窗+手机dblclick不可靠)，故用按钮。
 function renderRawServeBtn(o){
   const btn = document.getElementById('rawServeBtn');
-  if(!btn) return;
-  const served = !!(o && o.served);
-  btn.textContent = served ? '↩️ 撤回出餐' : '✅ 出餐';
-  btn.classList.toggle('primary', !served);
-  btn.classList.toggle('ghost', served);
+  if(btn){
+    const served = !!(o && o.served);
+    btn.textContent = served ? '↩️ 撤回出餐' : '✅ 出餐';
+    btn.classList.toggle('primary', !served);
+    btn.classList.toggle('ghost', served);
+  }
+  // 当前团队按钮高亮（与抬头图标对应）
+  const sun=document.getElementById('rawTeamSun'), moon=document.getElementById('rawTeamMoon');
+  if(sun&&moon){
+    const t = o ? boardTeamKey(o) : 1;
+    sun.classList.toggle('primary', t===1); moon.classList.toggle('primary', t===2);
+  }
+}
+// ⭐ 2026-11-28：分配配送团队（☀️团队1 / 🌙团队2）。与抬头三态图标对应。
+function rawAssignTeam(team){
+  const o = ((prepData && prepData.orders) || []).find(x=>x.id===_rawOid);
+  if(!o) return;
+  fetch('/api/prep/team', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({order_id:o.id, team:team})})
+  .then(r=>r.json()).then(d=>{
+    if(!d || !d.ok){ if(typeof showToast==='function') showToast((d&&d.msg)||'操作失败'); return; }
+    o.delivery_team = team;
+    if(typeof showToast==='function') showToast(team===1?'已分配给 ☀️ 配送团队1':'已分配给 🌙 配送团队2');
+    if(currentMode==='board' && typeof renderBoard==='function') renderBoard((prepData&&prepData.orders)||[]);
+  }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
+}
+// ⭐ 2026-11-28：彻底删除原订单——与订单页「彻底删除」同一个接口，不可恢复，需确认。
+function rawPurge(){
+  const o = ((prepData && prepData.orders) || []).find(x=>x.id===_rawOid);
+  if(!o) return;
+  if(!confirm(`彻底删除 #${o.id} ${o.contact_name||''} 这单？不可恢复（与订单页彻底删除一样）`)) return;
+  fetch('/api/orders/'+o.id+'/purge', {method:'DELETE'})
+  .then(r=>r.json()).then(d=>{
+    if(!d || !d.ok){ if(typeof showToast==='function') showToast((d&&d.msg)||'删除失败'); return; }
+    closeRaw();
+    if(typeof showToast==='function') showToast('已彻底删除');
+    if(typeof loadPrep==='function') loadPrep();   // 重新拉数据，简略表/备餐明细同步更新
+  }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
 }
 function rawToggleServed(){
   const o = ((prepData && prepData.orders) || []).find(x=>x.id===_rawOid);

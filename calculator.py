@@ -1573,7 +1573,7 @@ def calc_merged_prep(order_ids):
             cur.execute("""
             SELECT id, booking_date, booking_time, meal_time, address, contact_name,
                    contact_phone, amount, deposit, setup_time, pickup_time,
-                   status, note, delivered, served,
+                   status, note, delivered, served, delivery_team,
                    created_by, created_by_name, raw_text
             FROM orders WHERE id = ?
             """, (oid,))

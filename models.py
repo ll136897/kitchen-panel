@@ -244,7 +244,8 @@ def init_db():
                 discount REAL NOT NULL DEFAULT 0,  -- 优惠/折扣：正数=优惠，负数=加收
                 stock_deducted_at TEXT,            -- 已按本单出库(扣库存)的时间，NULL=未出库
                 delivered INTEGER DEFAULT 0,       -- 简略备餐表"送达"勾（0/1）：装备/场地已弄好
-                served INTEGER DEFAULT 0           -- 简略备餐表"出餐"勾（0/1）：菜已出给客户
+                served INTEGER DEFAULT 0,          -- 简略备餐表"出餐"勾（0/1）：菜已出给客户
+                delivery_team INTEGER DEFAULT 1    -- 配送团队：1=太阳(团队1) 2=月亮(团队2)
             )
         """)
         # 迁移：老库补 payment_status / deposit_status / deleted_at（回收站）/ discount（优惠）/ stock_deducted_at（出库）
@@ -272,6 +273,9 @@ def init_db():
             cur.execute("ALTER TABLE orders ADD COLUMN delivered INTEGER DEFAULT 0")
         if "served" not in cols:
             cur.execute("ALTER TABLE orders ADD COLUMN served INTEGER DEFAULT 0")
+        # 配送团队（2026-11-28 用户定）：1=太阳(团队1) 2=月亮(团队2)，默认1。手动分配，不靠收餐时间猜
+        if "delivery_team" not in cols:
+            cur.execute("ALTER TABLE orders ADD COLUMN delivery_team INTEGER DEFAULT 1")
         # 搭建时间（2026-10-23 新增）：新格式「烤肉到家」把搭建时刻单独成行（搭建时间:10.30），
         # 与用餐时间区分开，解析后落库，避免录入时填了却看不到。
         if "setup_time" not in cols:

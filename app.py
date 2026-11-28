@@ -6448,6 +6448,28 @@ def prep_board_flag():
     return jsonify({"ok": True})
 
 
+@app.route("/api/prep/team", methods=["POST"])
+def prep_assign_team():
+    """简略备餐表原始录入弹窗：分配配送团队（太阳=1 / 月亮=2）。
+    body: {order_id, team: 1|2}。权限与改单一致（老板或该单归属人）。
+    """
+    data = request.get_json(force=True)
+    oid = data.get("order_id")
+    team = data.get("team")
+    if not oid or team not in (1, 2, "1", "2"):
+        return jsonify({"ok": False, "msg": "参数错误"}), 400
+    team = int(team)
+    db = g.db
+    cur = db.execute("SELECT id FROM orders WHERE id=? AND deleted_at IS NULL", (oid,))
+    if not cur.fetchone():
+        return jsonify({"ok": False, "msg": "订单不存在"}), 404
+    if not _can_touch_order(db, oid):
+        return _deny_order()
+    db.execute("UPDATE orders SET delivery_team=? WHERE id=?", (team, int(oid)))
+    db.commit()
+    return jsonify({"ok": True, "team": team})
+
+
 @app.route("/api/prep/check", methods=["POST"])
 def prep_check():
     """勾选/取消备餐项。
