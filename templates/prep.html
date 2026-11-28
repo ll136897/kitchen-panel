@@ -272,15 +272,18 @@
   .board-meta{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;line-height:1.25;white-space:nowrap;font-size:12.5px;font-weight:700}
   .board-meta .obd{font-size:11px;padding:0 5px;margin-left:2px}
   .bsum-sep{color:#cdbfae;margin:0 2px;font-weight:400}
-  .board-sum{flex:1 1 auto;min-width:0;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;line-height:1.25}
-  .bsum-cnt{color:#8a7f75;font-weight:700;font-size:12.5px}
+  /* ⭐ 2026-11-29 用户定（底层设计规则）：第二排所有数字（总单数 + 套餐 chip）必须
+     ① 同一字号（桌面 13px / 手机 12px）② 底线对齐（align-items:baseline，不用 center——
+     字号相同的两段文字用 center 也会有 1px 级错位）。以后往第二排加任何元素都照此规则 */
+  .board-sum{flex:1 1 auto;min-width:0;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:baseline;gap:6px;line-height:1.25}
+  .bsum-cnt{color:#8a7f75;font-weight:700;font-size:13px}
   .bsum-ppl{color:#2d6cdf;font-weight:700;font-size:12.5px}
   .bsum-pkg{font-weight:800;font-size:13px;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
   /* 手机：套餐独占整行（2026-11-29 起第二排=总单数+套餐）。
      ⭐ 第二排强制不换行(flex-wrap:nowrap)保证抬头永远两排：单数 12px + 套餐 chip 12px + gap 5px，
         5 档套餐最宽约 310px < 360px 屏；极端超宽时 chip 压缩出省略号兜底，绝不折成第三排 */
   @media(max-width:600px){ .board-sum{flex:0 0 100%;flex-wrap:nowrap;gap:5px;margin-top:1px}
-    .bsum-pkg{font-size:12px} }
+    .bsum-pkg{font-size:12px} .bsum-cnt{font-size:12px} }
   /* 抬头上方留白压掉，把内容整体上提 */
   #boardCard{padding-top:9px}
   /* 归属人订单数（孙6 刘6）：彩色小徽标，紧跟总人数之后 */
