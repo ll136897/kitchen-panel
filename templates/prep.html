@@ -311,7 +311,8 @@
   .board-meta .obd.team-toggle:active{transform:scale(.94)}
   .board-meta .obd.team-toggle.off{opacity:.28;filter:grayscale(1)}
   .board-meta .obd.t1{background:#e74c3c;color:#fff;border:1px solid #c0392b}
-  .board-meta .obd.t2{background:#2d6cdf;color:#fff;border:1px solid #1e5bb8}
+  /* 团队2徽标黑底（2026-11-29 用户定）：与团队2黑卡(阴刻)同色系，团队1保持红底 */
+  .board-meta .obd.t2{background:#1c1c1c;color:#fff;border:1px solid #000}
   .board-meta .obd.t1 .obd-dot,.board-meta .obd.t2 .obd-dot{background:#fff}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
@@ -339,10 +340,10 @@
   .brow.bteam2 .bflag{background:#262626;border-color:#5a4a42;color:#ffb59e}
   .brow.bteam2 .bflag.on{background:#1e3a26;border-color:#27ae60;color:#7ee2a8}
   /* 青龙湖二期(本店)与外地(其他区域)之间：整版唯一一条分隔横线。
-     ⭐ 2026-11-29 用户定：①改成明显的黑线(2px #1a1a1a)②在上下两块之间居中
-     （上块网格自带 margin-bottom 6px，线用负 margin -3.5px 从中取 2.5px、下方留 2.5px，
-     总间隔仍 = 7px 与原版完全一致 → **不增加任何高度**，只把线的位置挪到正中间） */
-  .bsep{border:none;border-top:2px solid #1a1a1a;margin:-3.5px 0 2.5px;height:0}
+     ⭐ 2026-11-29 用户定（3:43 复核）：黑线 1px、在上下两块之间居中
+     （上块网格自带 margin-bottom 6px，线用负 margin -3px/3px 从中取中，上下各留 3px，
+     总间隔仍 = 7px 与原版完全一致 → **不增加任何高度**） */
+  .bsep{border:none;border-top:1px solid #1a1a1a;margin:-3px 0 3px;height:0}
   /* 归属（刘/孙）小徽标：按人着色，一眼分辨是谁的单 */
   .bwho{font-size:11px;padding:1px 5px;border-radius:6px;font-weight:800;flex:0 0 auto;white-space:nowrap}
   .bwho.w-liu{background:#e3efff;color:#1a5fb4;border:1px solid #bcd6f7}
