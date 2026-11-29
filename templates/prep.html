@@ -304,14 +304,16 @@
   .board-meta .obd:active{transform:scale(.94)}
   /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个徽标，**直接复用归属徽标 .obd 的结构和尺寸**
      （11px 字号 / padding 0 5px / margin-left 2px / 圆点，与 .board-meta .obd 完全同一套规则），
-     红底=团队1 / 蓝底=团队2（文字随用户最新定稿「团队1/团队2」）；抬头必须保持两排。
-     off=熄灭态(变淡+去色) */
+     红底=团队1 / 莫兰迪蓝灰底=团队2（与订单卡同色）；抬头必须保持两排。
+     off=熄灭态：白底灰字描边（⭐2026-11-29 用户报「熄灭时像空一格」——原版变淡到几乎看不见，
+     现改成明确的「未点亮」样式：看得见、灰得明显、不会误读成排版空缺） */
   .board-meta .obd.team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
   .board-meta .obd.team-toggle:focus-visible{outline:2px solid #2d6cdf;outline-offset:1px}
   .board-meta .obd.team-toggle:active{transform:scale(.94)}
-  .board-meta .obd.team-toggle.off{opacity:.28;filter:grayscale(1)}
+  .board-meta .obd.team-toggle.off{background:#fff;color:#a9a2b0;border:1px solid #d8d3de}
+  .board-meta .obd.team-toggle.off .obd-dot{background:#c9c2cf}
   .board-meta .obd.t1{background:#e74c3c;color:#fff;border:1px solid #c0392b}
-  /* 团队2徽标黑底（2026-11-29 用户定）：与团队2黑卡(阴刻)同色系，团队1保持红底 */
+  /* 团队2徽标莫兰迪蓝灰底（2026-11-29 用户定）：与团队2蓝灰卡同色系，团队1保持红底 */
   .board-meta .obd.t2{background:#6e8090;color:#fff;border:1px solid #5a6b7a}
   .board-meta .obd.t1 .obd-dot,.board-meta .obd.t2 .obd-dot{background:#fff}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
