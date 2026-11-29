@@ -312,7 +312,7 @@
   .board-meta .obd.team-toggle.off{opacity:.28;filter:grayscale(1)}
   .board-meta .obd.t1{background:#e74c3c;color:#fff;border:1px solid #c0392b}
   /* 团队2徽标黑底（2026-11-29 用户定）：与团队2黑卡(阴刻)同色系，团队1保持红底 */
-  .board-meta .obd.t2{background:#1c1c1c;color:#fff;border:1px solid #000}
+  .board-meta .obd.t2{background:#6e8090;color:#fff;border:1px solid #5a6b7a}
   .board-meta .obd.t1 .obd-dot,.board-meta .obd.t2 .obd-dot{background:#fff}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
@@ -322,23 +322,23 @@
   .brow.bserved .bstat{opacity:.35}
   .bserved-tag{font-size:11px;padding:1px 5px;border-radius:6px;font-weight:800;flex:0 0 auto;white-space:nowrap;
     background:#6b7280;color:#fff;border:1px solid #4b5563}
-  /* ⭐ 2026-11-29 用户定稿（阳刻/阴刻）：团队2整卡黑底、团队1保持白卡——不再用行内日月小图标
-     （之前的小图标把时间挤出框了）。放 .bserved/.bdone 之后，黑底优先级高于已备/已出餐底色 */
-  .brow.bteam2{background:#181818;border-color:#000}
-  .brow.bteam2:active{background:#242424}
-  .brow.bteam2 .bname{color:#f5f5f5}
-  .brow.bteam2 .bline2{color:#e8e8e8}
-  .brow.bteam2 .bline3{color:#cfcfcf}
+  /* ⭐ 2026-11-29 用户定稿：团队2整卡莫兰迪蓝灰（.bteam2，从纯黑改来）、团队1保持白卡；
+     抬头团队2徽标底色同步同色（.obd.t2）。放 .bserved/.bdone 之后，优先级高于已备/已出餐底色 */
+  .brow.bteam2{background:#6e8090;border-color:#5a6b7a}
+  .brow.bteam2:active{background:#61727f}
+  .brow.bteam2 .bname{color:#fff}
+  .brow.bteam2 .bline2{color:#f0f4f7}
+  .brow.bteam2 .bline3{color:#e2e9ee}
   .brow.bteam2 .btime{color:#ffd166}
-  .brow.bteam2 .bdetail{color:#a8a8a8}
+  .brow.bteam2 .bdetail{color:#d9e1e7}
   .brow.bteam2 .bnum{color:#ffd166}
-  .brow.bteam2 .bnote{color:#ffab91}
-  .brow.bteam2 .btag{color:#ff8a80}
-  .brow.bteam2 .bstat{background:#555}
+  .brow.bteam2 .bnote{color:#ffe3d3}
+  .brow.bteam2 .btag{color:#ffd9d0}
+  .brow.bteam2 .bstat{background:#d7dee4}
   .brow.bteam2 .bstat.loc-local{background:#2ecc71}
   .brow.bteam2 .bstat.loc-outside{background:#f39c12}
-  .brow.bteam2 .bflag{background:#262626;border-color:#5a4a42;color:#ffb59e}
-  .brow.bteam2 .bflag.on{background:#1e3a26;border-color:#27ae60;color:#7ee2a8}
+  .brow.bteam2 .bflag{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4);color:#fff}
+  .brow.bteam2 .bflag.on{background:#eaf7ee;border-color:#27ae60;color:#1b7a43}
   /* 青龙湖二期(本店)与外地(其他区域)之间：整版唯一一条分隔横线。
      ⭐ 2026-11-29 用户定（3:43 复核）：黑线 1px、在上下两块之间居中
      （上块网格自带 margin-bottom 6px，线用负 margin -3px/3px 从中取中，上下各留 3px，
