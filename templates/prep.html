@@ -631,6 +631,13 @@ function toggleBoardTeam(t, ev){
   }
   if(typeof loadPrep==='function') loadPrep();   // 数据不够（比如刚从团队1筛选切回来）才重新取数
 }
+// ⭐ 团队筛选复位（归属筛选同款机制）：点「N单」或空表提示 → 两个团队全点亮 + 重新取数
+function resetBoardTeam(ev){
+  if(ev) ev.stopPropagation();
+  if(boardTeamOn[1] && boardTeamOn[2]) return;   // 已是全量，不动作
+  boardTeamOn[1]=true; boardTeamOn[2]=true;
+  if(typeof loadPrep==='function') loadPrep();
+}
 // 归属筛选：只作用于简略表的订单行；抬头汇总始终按全量算（徽标本身是开关，不能被筛掉）
 let boardOwnerFilter = '';                       // ''=全部；否则=created_by 字符串（'0'=未标注）
 function boardOwnerKey(o){ return (o && o.created_by) ? String(o.created_by) : '0'; }
@@ -1478,15 +1485,25 @@ function renderBoard(allOrders){
   const pkgKeys=Object.keys(pkgMap).map(Number).sort((a,b)=>a-b);
   // 颜色盘：每个套餐一种不同颜色（按人数排序取色，保证稳定不乱跳）
   const palette=['#e67e22','#2d6cdf','#27ae60','#c0392b','#8e44ad','#16a085','#d35400','#2980b9'];
-  const clr = boardOwnerFilter ? ' onclick="clearBoardOwner(event)" title="点这里 → 看全部（当前只看某人的单）"' : '';
-  sumEl.innerHTML=`<span class="bsum-cnt${boardOwnerFilter?' clr':''}"${clr}>${orders.length}单</span>`+
+  // ⭐ 「N单」=看全部入口（归属筛选同款机制拓展到团队筛选，2026-11-29）：
+  //    任一筛选激活时，单数变虚线下划线、点击复位全部团队/归属
+  const teamActive0 = (typeof boardTeamParam==='function') ? boardTeamParam()!==0 : false;
+  const clr = boardOwnerFilter
+    ? ' onclick="clearBoardOwner(event)" title="点这里 → 看全部（当前只看某人的单）"'
+    : (teamActive0 ? ' onclick="resetBoardTeam(event)" title="点这里 → 看全部团队（当前只看一个团队）"' : '');
+  const clrCls = (boardOwnerFilter || teamActive0) ? ' clr' : '';
+  sumEl.innerHTML=`<span class="bsum-cnt${clrCls}"${clr}>${orders.length}单</span>`+
     pkgKeys.map((k,i)=>`<span class="bsum-pkg" style="color:${palette[i%palette.length]}">${k}人餐×${pkgMap[k]}</span>`).join('');
   // ③ 归属筛选：只过滤下面要渲染的订单行；抬头汇总不变
   //    若选中的归属在当天数据里已不存在（换日期/数据刷新），自动复位，避免"空白表无入口"
   if(boardOwnerFilter && !orders.some(o=>boardOwnerKey(o)===boardOwnerFilter)) boardOwnerFilter='';
   const viewOrders = boardOwnerFilter ? orders.filter(o=>boardOwnerKey(o)===boardOwnerFilter) : orders;
+  const teamActive = (typeof boardTeamParam==='function') ? boardTeamParam()!==0 : false;
   if(!orders.length){
-    list.innerHTML='<div class="muted" style="padding:24px;text-align:center">🍖 没有待备订单</div>';
+    // ⭐ 团队筛选也用归属同款机制：筛中的团队当天没单 → 给「看全部」复位入口，不留死空白
+    list.innerHTML= teamActive
+      ? '<div class="muted" style="padding:24px;text-align:center">🍖 该团队今天没有单 · <span class="bsum-cnt clr" onclick="resetBoardTeam(event)">点这里看全部团队</span></div>'
+      : '<div class="muted" style="padding:24px;text-align:center">🍖 没有待备订单</div>';
     return;
   }
   if(!viewOrders.length){
