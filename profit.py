@@ -95,10 +95,11 @@ DEFAULT_CONFIG = {
     "fixed_orders_per_month": 0,   # 预计每月单数（用于摊销；0=按当期实际单数）
     "margin_alert": 40,            # 毛利率低于它标红
     "include_depreciation": False, # 是否把「装备折旧」计入成本（默认不算；科学成本模式才开）
-    # ⭐ 2026-11-29 配送团队2（户外租赁门店，自带天幕桌椅炉盘等并负责搭建）：
-    #    配送费按【套餐人数】固定价，作为我们付给租赁门店的费用。key=人数档，value=元。
-    #    团队2不占我们装备库存、也不收我们自己的搭建费(outsource=0)，只计这笔固定配送费。
-    "team2_delivery_fees": {"3": 130, "4": 150, "6": 150, "8": 200, "10": 200},
+    # ⭐ 2026-11-29 用户定稿：团队2=户外租赁门店自带装备并负责搭建（不配送）：
+    #    这笔按套餐人数档的固定价是【搭建费】（我们付门店），不是配送费。
+    #    key=人数档，value=元；3人130/4人150/6人150/8人200/10人200（向上取档）。
+    #    团队2不占我们装备库存；配送费=0（不配送）。旧键 team2_delivery_fees 兼容读取。
+    "team2_setup_fees": {"3": 130, "4": 150, "6": 150, "8": 200, "10": 200},
 }
 
 CONFIG_KEY = "cost_config"
@@ -284,22 +285,30 @@ def _order_setup(db, o, cfg, pkgs=None):
     return 1 if abs(amount - total) <= abs(amount - half) else 0
 
 
+def _team2_setup_fee(people, cfg=None):
+    """团队2（租赁门店）固定搭建费：按套餐人数档向上取档，返回 (金额, 档位)。
+    唯一真相源 cfg['team2_setup_fees']（旧键 team2_delivery_fees 兼容读取）。"""
+    c = cfg or DEFAULT_CONFIG
+    fees = c.get("team2_setup_fees") or c.get("team2_delivery_fees") or DEFAULT_CONFIG["team2_setup_fees"]
+    keys = sorted(int(k) for k in fees.keys())
+    if not keys:
+        return 0.0, 0
+    p = int(people or 0)
+    grade = min((k for k in keys if k >= p), default=max(keys))
+    return float(fees.get(str(grade), 0)), grade
+
+
 def _delivery_cost(o, setup, people=0, cfg=None):
-    """不搭建单的配送费（搭建单的配送已含在搭建费里，返回0）：
+    """配送费（只有真正配送才计）：
+      · 团队2（租赁门店）=只搭建、不配送 → 0（固定费是搭建费，走 outsource）
+      · 搭建单的配送已含在搭建费里 → 0
       · 自提/老板送/顺带/自己送 → 0
       · 平台配送(滴滴/闪送/货拉拉…) → 用记录的 delivery_fee；没记录则暂计0
       · 空（未标注配送方式）→ 暂计0，提示补录
-    ⭐ 2026-11-29 配送团队2优先：户外租赁门店自带装备+负责搭建，配送费按套餐人数固定价
-      （3人130/4人150/6人150/8人200/10人200），不受 setup==1 归零限制。
-    注：青龙湖起步的滴滴/闪送费若未逐笔录入，这里会低估，属已知缺口。"""
+    ⭐ 2026-11-29 用户定稿：此前把团队2固定费放在这里（写成"配送费130"）是科目放错，
+       已移到搭建费 outsource；此函数对团队2固定返回0。"""
     if (o.get("delivery_team") or 1) == 2:
-        fees = (cfg or {}).get("team2_delivery_fees") or DEFAULT_CONFIG["team2_delivery_fees"]
-        p = int(people or 0)
-        # 人数档：向上取档（3人→130、4人→150、5人按6档150、7人按8档200、>10按10档200）
-        keys = sorted(int(k) for k in fees.keys())
-        grade = min((k for k in keys if k >= p), default=(max(keys) if keys else 10)) if keys else 10
-        amt = float(fees.get(str(grade), 0))
-        return amt, "配送团队2（租赁门店）%d人餐固定配送费 ¥%g" % (grade, amt)
+        return 0.0, "团队2（租赁门店）：只负责搭建、不配送，配送费0（固定费计在搭建费）"
     if setup == 1:
         return 0.0, "搭建单：配送含在搭建费内"
     dp = (o.get("delivery_person") or "").strip()
@@ -439,17 +448,20 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
     labor_auto = _day_cutting_labor(db, oid, cfg, units, bulk=bulk)
     labor_detail = "当天切配人工（按天聚合）：首单¥%g + 每多一单¥%g" % (l_first, l_per)
     # —— 搭建费：仅搭建(全包)单；不搭建(半包/自送)不计 ——
-    # ⭐ 2026-11-29：团队2(租赁门店)自带装备自己搭，不付我们自己的搭建费 → outsource=0
+    # ⭐ 2026-11-29 用户定稿：团队2(租赁门店)自带装备并搭建 → 付门店的【固定搭建费】
+    #    按套餐人数档(3人130/4人150/6人150/8人200/10人200)，进 outsource 科目（不是配送费）；
+    #    不占我们库存、也不付我们自己的搭建队。
     if (o.get("delivery_team") or 1) == 2:
-        outsource_amount = 0.0
-        outsource_detail = "配送团队2：租赁门店自带装备并搭建，无我们的搭建费"
+        t2_fee, t2_grade = _team2_setup_fee(r["people"], cfg)
+        outsource_amount = t2_fee
+        outsource_detail = "团队2（租赁门店）%d人餐固定搭建费 ¥%g（自带装备并搭建，非配送费）" % (t2_grade, t2_fee)
     elif setup == 1:
         outsource_amount = round(units * out_price, 2)
         outsource_detail = "%d单 × ¥%g（%s）" % (units, out_price, (place or {}).get("name") or "默认价")
     else:
         outsource_amount = 0.0
         outsource_detail = "不搭建（半包/自送）：无搭建费"
-    # —— 配送费：团队2(租赁门店)按套餐人数固定价；其余仅不搭建单且平台配送 ——
+    # —— 配送费：团队2只搭建不配送→0；其余仅不搭建单且平台配送 ——
     fuel_amount, fuel_detail = _delivery_cost(o, setup, people=r["people"], cfg=cfg)
     return {
         "food": {"amount": _food_cost(db, oid, o=o, pkgs=pkgs, dishes=dishes)},
