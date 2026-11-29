@@ -100,6 +100,15 @@ DEFAULT_CONFIG = {
     #    key=人数档，value=元；3人130/4人150/6人150/8人200/10人200（向上取档）。
     #    团队2不占我们装备库存；配送费=0（不配送）。旧键 team2_delivery_fees 兼容读取。
     "team2_setup_fees": {"3": 130, "4": 150, "6": 150, "8": 200, "10": 200},
+    # ⭐ 2026-11-29 用户定稿：半包(不搭建)=纯食材+配送，没有装备/搭建。
+    #    半包单没手填配送费时按【配送距离档】自动给默认（来自15笔真实闪送/滴滴单归纳）：
+    #    近场(青龙湖/江家艺苑等)15 / 市区23 / 远郊45 / 兜底23。
+    #    匹配顺序：远郊词 > 近场词 > 兜底。手填 orders.delivery_fee 永远优先。
+    "half_delivery_fees": {
+        "near": 15, "city": 23, "far": 45, "default": 23,
+        "near_kw": ["青龙湖", "江家艺苑", "龙湖光年"],
+        "far_kw": ["御岭", "锦城湖", "郫县", "双流", "天府新区", "龙泉", "青羊", "金林"],
+    },
 }
 
 CONFIG_KEY = "cost_config"
@@ -298,6 +307,20 @@ def _team2_setup_fee(people, cfg=None):
     return float(fees.get(str(grade), 0)), grade
 
 
+def _half_delivery_default(address, cfg=None):
+    """半包(不搭建)单没手填配送费时按地址距离档给默认（真相源 cfg['half_delivery_fees']）。
+    返回(金额,档位名)：近场15/市区23/远郊45/兜底23。
+    ⭐ 依据：15笔真实闪送/滴滴单（青龙湖13~14、市区19~23、御岭春天45、锦城湖57.54）。"""
+    c = cfg or DEFAULT_CONFIG
+    f = c.get("half_delivery_fees") or DEFAULT_CONFIG["half_delivery_fees"]
+    a = (address or "").strip()
+    for tier in ("far", "near"):
+        for kw in (f.get(tier + "_kw") or []):
+            if kw and kw in a:
+                return float(f.get(tier, 0)), tier
+    return float(f.get("default", 0) or 0), "default"
+
+
 def _delivery_cost(o, setup, people=0, cfg=None):
     """配送费（只有真正配送才计）：
       · 团队2（租赁门店）=只搭建、不配送 → 0（固定费是搭建费，走 outsource）
@@ -317,9 +340,9 @@ def _delivery_cost(o, setup, people=0, cfg=None):
     df = o.get("delivery_fee")
     if df is not None:
         return float(df), "配送费 ¥%g（%s）" % (float(df), dp or "未标配送人")
-    if dp:
-        return 0.0, "平台配送（%s）：未记录配送费，暂计0" % dp
-    return 0.0, "不搭建：未标注配送方式，暂计0（平台配送请补录配送费）"
+    # ⭐ 2026-11-29 用户定稿：半包(不搭建)=纯配送，没手填就按距离档自动给默认（不再算0虚高利润）
+    fee, tier = _half_delivery_default(o.get("address") or "", cfg)
+    return fee, "半包配送费默认 ¥%g（%s，%s；手填优先）" % (fee, tier, dp or "平台配送")
 
 
 # ---------- 成本明细 ----------

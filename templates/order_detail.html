@@ -457,7 +457,10 @@ function fillLedgerFields(o){
       setupEl.addEventListener('change', function(){
         const f = document.getElementById('edDeliveryFee');
         if(!f || _feeTouched) return;                 // 用户手改过 → 尊重手改
-        const v = (setupEl.value === '0') ? 0
+        // ⭐ 2026-11-29 用户定稿：半包(不搭建)=纯配送，默认费走后端距离档建议值（近场15/市区23/远郊45），
+        //    不再硬编码0（那是44单空白包的根源）；搭建→场地单价×份数。手改过永远优先。
+        const v = (setupEl.value === '0')
+                ? ((o.suggested_delivery_fee != null) ? o.suggested_delivery_fee : 0)
                 : ((o.delivery_fee_if_setup != null) ? o.delivery_fee_if_setup : 0);
         f.value = String(v);     // 自由输入框：直接赋值
       });
