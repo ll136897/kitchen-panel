@@ -305,17 +305,18 @@
   /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个徽标，**直接复用归属徽标 .obd 的结构和尺寸**
      （11px 字号 / padding 0 5px / margin-left 2px / 圆点，与 .board-meta .obd 完全同一套规则），
      红底=团队1 / 莫兰迪蓝灰底=团队2（与订单卡同色）；抬头必须保持两排。
-     off=熄灭态：白底灰字描边（⭐2026-11-29 用户报「熄灭时像空一格」——原版变淡到几乎看不见，
-     现改成明确的「未点亮」样式：看得见、灰得明显、不会误读成排版空缺） */
+     ⭐ 交互与归属筛选完全统一（单选）：点徽标=只看该团队并高亮 .on（深底白字，见下方覆盖规则），
+     再点还原看全部；点另一个直接切换。没有"熄灭"状态（旧的双灯模式已弃用） */
   .board-meta .obd.team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
   .board-meta .obd.team-toggle:focus-visible{outline:2px solid #2d6cdf;outline-offset:1px}
   .board-meta .obd.team-toggle:active{transform:scale(.94)}
-  .board-meta .obd.team-toggle.off{background:#fff;color:#a9a2b0;border:1px solid #d8d3de}
-  .board-meta .obd.team-toggle.off .obd-dot{background:#c9c2cf}
   .board-meta .obd.t1{background:#e74c3c;color:#fff;border:1px solid #c0392b}
   /* 团队2徽标莫兰迪蓝灰底（2026-11-29 用户定）：与团队2蓝灰卡同色系，团队1保持红底 */
   .board-meta .obd.t2{background:#6e8090;color:#fff;border:1px solid #5a6b7a}
   .board-meta .obd.t1 .obd-dot,.board-meta .obd.t2 .obd-dot{background:#fff}
+  /* 团队徽标选中态 = 归属徽标同款深底（放 t1/t2 之后确保覆盖底色；归属筛选的 .obd.on 在前面会被 t1/t2 盖住） */
+  .board-meta .obd.team-toggle.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
+  .board-meta .obd.team-toggle.on .obd-dot{background:#fff}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（served 状态在订单页切换，简略表只读展示） */
@@ -606,22 +607,18 @@ function prepOwnerDot(o){
   const cls = id==='0' ? 'who-none' : (label==='刘' ? 'who-me' : 'who-other');
   return `<span class="obd ${cls}"><i class="obd-dot"></i>${label}</span>`;
 }
-// ⭐ 2026-11-28 新方案：配送团队筛选（手动分配，不再靠收餐时间猜）
-//    delivery_team: 1=太阳(团队1) 2=月亮(团队2)。默认1。
-// ⭐ 2026-11-29 用户定稿：抬头并排两个图标（☀️ / 🌙），与归属徽标同类型同大小，
-//    点一下点亮、再点一下熄灭，各自独立。两个都熄灭 = 自动回到看全部（不会出现空白表）。
-//    筛选不只作用于简略表行——也作为取数参数传给 /api/prep/merged（服务端真相源），
-//    所以切到合并视图后工具/食材总量也只算当前亮着的团队（15顶天幕不同步的问题就在这）。
-let boardTeamOn = {1:true, 2:true};   // 各图标点亮状态
+// ⭐ 2026-11-29 用户定稿（交互与归属筛选完全统一·单选）：
+//    点「团队1」= 只看团队1且该徽标高亮(.on 深底)，再点一下还原看全部；点「团队2」同理直接切换。
+//    不再有"灯亮灯灭"双开关模式。筛选不只作用于简略表行——也作为取数参数传给 /api/prep/merged
+//    （服务端真相源），切到合并视图后工具/食材总量也只算当前选中团队。
+let boardTeamSel = 0;   // 0=全部；1=只看团队1；2=只看团队2（单选，同归属筛选）
 function boardTeamKey(o){ return (o && o.delivery_team) ? Number(o.delivery_team) : 1; }
-// 取数参数：0=全部（两个都亮，URL 不带 team）；1/2=只看该团队
-function boardTeamParam(){ return (boardTeamOn[1] && boardTeamOn[2]) ? 0 : (boardTeamOn[1] ? 1 : 2); }
+// 取数参数：0=全部（URL 不带 team）；1/2=只看该团队
+function boardTeamParam(){ return boardTeamSel; }
 function toggleBoardTeam(t, ev){
   if(ev) ev.stopPropagation();
-  boardTeamOn[t] = !boardTeamOn[t];
-  if(!boardTeamOn[1] && !boardTeamOn[2]){ boardTeamOn[1]=true; boardTeamOn[2]=true; }  // 全灭=回全部
-  // ⭐ 2026-11-29 用户报「归属筛选秒切、团队筛选延迟高」：根因是每次点都 loadPrep 回源取数。
-  //    改成和归属筛选同速度——本地数据已覆盖所需团队就直接重渲染（毫秒级），覆盖不了才回源。
+  boardTeamSel = (boardTeamSel===t) ? 0 : t;   // 点同一个=还原；点另一个=切换（归属同款）
+  // ⭐ 和归属筛选同速度——本地数据已覆盖所需团队就直接重渲染（毫秒级），覆盖不了才回源。
   //    __team = 上次取数时带的团队参数（0=全量）；本地是全量或正好等于本次需求 → 不用回源。
   const want = boardTeamParam();
   const cur = (prepData && typeof prepData.__team === 'number') ? prepData.__team : 0;  // 老缓存无标记=全量
@@ -631,11 +628,11 @@ function toggleBoardTeam(t, ev){
   }
   if(typeof loadPrep==='function') loadPrep();   // 数据不够（比如刚从团队1筛选切回来）才重新取数
 }
-// ⭐ 团队筛选复位（归属筛选同款机制）：点「N单」或空表提示 → 两个团队全点亮 + 重新取数
+// ⭐ 团队筛选复位（归属筛选同款机制）：点「N单」或空表提示 → 回看全部 + 重新取数
 function resetBoardTeam(ev){
   if(ev) ev.stopPropagation();
-  if(boardTeamOn[1] && boardTeamOn[2]) return;   // 已是全量，不动作
-  boardTeamOn[1]=true; boardTeamOn[2]=true;
+  if(!boardTeamSel) return;   // 已是全量，不动作
+  boardTeamSel = 0;
   if(typeof loadPrep==='function') loadPrep();
 }
 // 归属筛选：只作用于简略表的订单行；抬头汇总始终按全量算（徽标本身是开关，不能被筛掉）
@@ -1437,10 +1434,10 @@ function renderBoard(allOrders){
   const list=document.getElementById('boardList');
   const sumEl=document.getElementById('boardSum');
   if(!list||!sumEl) return;
-  // ⭐ 2026-11-29：配送团队筛选（☀️/🌙 各自点亮）。取数已按团队过滤（loadPrep 带 team 参数），
-  //    这里再按点亮状态兜底过滤一次（缓存数据可能还是全量）。
+  // ⭐ 2026-11-29：配送团队筛选（单选，与归属筛选同款）。取数已按团队过滤（loadPrep 带 team 参数），
+  //    这里再按选中状态兜底过滤一次（缓存数据可能还是全量）。
   //    筛选后抬头汇总也只算当前团队的单（截图给某团队时不带另一团队的数量）。
-  let orders = (allOrders||[]).filter(o=> boardTeamOn[boardTeamKey(o)]);
+  let orders = (allOrders||[]).filter(o=> boardTeamSel===0 || boardTeamKey(o)===boardTeamSel);
   orders = orders.sort((a,b)=>{
     const ta=boardTime(a)||'99:99', tb=boardTime(b)||'99:99';
     if(ta!==tb) return ta<tb?-1:1;
@@ -1455,13 +1452,13 @@ function renderBoard(allOrders){
     let m='';
     if(totalPeople>0) m+=`<span class="bsum-ppl">${totalPeople}人</span>`;
     if(ob) m+=(totalPeople>0?'<span class="bsum-sep">·</span>':'')+ob;
-    // ⭐ 团队开关（归属徽标右边）：红底=团队1 / 蓝底=团队2，.obd 同款结构尺寸。
-    //    点一下点亮、再点一下熄灭，各自独立；都熄灭=看全部
-    m += `<span class="obd team-toggle t1${boardTeamOn[1]?'':' off'}" role="button" tabindex="0"` +
-         ` title="团队1（红）：亮=看这队，灭=不看" onclick="toggleBoardTeam(1,event)"` +
+    // ⭐ 团队开关（归属徽标右边）：红底=团队1 / 莫兰迪蓝灰=团队2，.obd 同款结构尺寸。
+    //    交互与归属筛选完全同款·单选：点徽标=只看该团队并高亮(.on)，再点还原；点另一个直接切换
+    m += `<span class="obd team-toggle t1${boardTeamSel===1?' on':''}" role="button" tabindex="0"` +
+         ` title="只看团队1（再点一次看全部）" onclick="toggleBoardTeam(1,event)"` +
          ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}"><i class="obd-dot"></i>团队1</span>` +
-         `<span class="obd team-toggle t2${boardTeamOn[2]?'':' off'}" role="button" tabindex="0"` +
-         ` title="团队2（蓝）：亮=看这队，灭=不看" onclick="toggleBoardTeam(2,event)"` +
+         `<span class="obd team-toggle t2${boardTeamSel===2?' on':''}" role="button" tabindex="0"` +
+         ` title="只看团队2（再点一次看全部）" onclick="toggleBoardTeam(2,event)"` +
          ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>团队2</span>`;
     metaEl.innerHTML=m;
     // ⭐ 标题自适应（2026-11-29 用户定）：「简略表」放得下就全显，放不下逐级缩短 略表→略→隐藏，
