@@ -682,10 +682,10 @@ function renderPrepSignBar(){
   el.innerHTML = html;
   el.style.display = '';
 }
-// ===== 地址多选筛选（2026-11-20）=====
-// 同一天多个地址的订单要分给不同配送搭建师傅带走。
-// ⭐ 默认语义（用户定）：默认**所有地址都选中(=全部)**，画面上每个地址都高亮；
-//    只有用户「取消」某些地址、或「单独只留」某几个时，才变成筛选。点「全部」一键恢复全选。
+// ===== 地址筛选（2026-11-20 多选版 → 2026-11-29 改单选）=====
+// ⭐ 2026-11-29 用户定：改成与归属/团队筛选完全同款的**单选机制**——
+//    点一个地址 = 只看该地址并高亮，再点一下还原看全部，点另一个地址直接切换，默认全部。
+//    （原多选版「勾选几个地址合并给同一师傅」如需恢复再加多选开关。）
 function addrGroupOf(o){
   return (o && (o.addr_group || o.addr_main || o.address)) ? (o.addr_group || o.addr_main || o.address) : '未填地址';
 }
@@ -694,10 +694,9 @@ function addrGroupsOf(orders){
   (orders||[]).forEach(function(o){ s.add(addrGroupOf(o)); });
   return Array.from(s);
 }
-// 是否处于"全部地址都选中"状态
+// 是否处于"全部地址"状态（单选模型：未选中任何地址=全部）
 function addrAllSelected(){
-  const all = addrGroupsOf((prepAddrFull && prepAddrFull.orders) || []);
-  return all.length===0 || all.every(function(g){ return prepAddrSelected.has(g); });
+  return !prepAddrSel;
 }
 function renderAddrBar(){
   const bar = document.getElementById('prepAddrBar');
@@ -708,12 +707,11 @@ function renderAddrBar(){
   orders.forEach(function(o){ const g=addrGroupOf(o); m[g]=(m[g]||0)+1; });
   const groups = Object.keys(m).sort(function(a,b){ return m[b]-m[a]; });
   if(groups.length < 2 && addrAllSelected()){ bar.style.display='none'; return; }
-  const allOn = addrAllSelected();
   let html = '<span class="sign-lbl">📍地址</span>' +
-    '<button class="sign-chip '+(allOn?'active':'')+'" onclick="toggleAddr(null,event)" title="恢复全部地址">全部</button>';
+    '<button class="sign-chip '+(addrAllSelected()?'active':'')+'" onclick="toggleAddr(null,event)" title="恢复全部地址">全部</button>';
   groups.forEach(function(g){
-    const on = prepAddrSelected.has(g) ? ' active' : '';   // 高亮=选中(=包含该地址)
-    html += '<button class="sign-chip'+on+'" title="点一下取消/选中 '+escHtml(g)+'" onclick="toggleAddr(this.dataset.addr,event)" data-addr="'+escHtml(g)+'">'+escHtml(g)+'<span class="cnt">'+m[g]+'</span></button>';
+    const on = (prepAddrSel===g) ? ' active' : '';   // 高亮=当前只看该地址
+    html += '<button class="sign-chip'+on+'" title="只看'+escHtml(g)+'（再点一次看全部）" onclick="toggleAddr(this.dataset.addr,event)" data-addr="'+escHtml(g)+'">'+escHtml(g)+'<span class="cnt">'+m[g]+'</span></button>';
   });
   bar.innerHTML = html;
   bar.style.display = '';
@@ -721,17 +719,16 @@ function renderAddrBar(){
 function toggleAddr(g, ev){
   if(ev) ev.stopPropagation();
   if(g===null || g===undefined || g===''){
-    // 点「全部」→ 全选所有地址
-    prepAddrSelected = new Set(addrGroupsOf((prepAddrFull && prepAddrFull.orders) || []));
+    prepAddrSel = '';   // 点「全部」→ 回全部地址
   } else {
-    // 点某个地址 → 切换选中（取消/重新包含）
-    if(prepAddrSelected.has(g)) prepAddrSelected.delete(g); else prepAddrSelected.add(g);
+    // 单选：点同一个=还原；点另一个=切换（与归属/团队筛选同款）
+    prepAddrSel = (prepAddrSel===g) ? '' : g;
   }
   applyAddrFilter();
 }
 function applyAddrFilter(){
   if(!prepAddrFull){ return; }
-  // 全部地址都选中 → 恢复全量（不做筛选）
+  // 全部地址 → 恢复全量（不做筛选）
   if(addrAllSelected()){
     prepData = prepAddrFull;
     if(prepData) prepData.__date = (document.getElementById('datePick')||{}).value || prepData.__date;
@@ -740,7 +737,7 @@ function applyAddrFilter(){
     return;
   }
   const orders = prepAddrFull.orders || [];
-  const ids = orders.filter(function(o){ return prepAddrSelected.has(addrGroupOf(o)); }).map(function(o){ return o.id; });
+  const ids = orders.filter(function(o){ return addrGroupOf(o)===prepAddrSel; }).map(function(o){ return o.id; });
   renderAddrBar();  // 先更新选中态
   if(!ids.length){ prepData = prepAddrFull; if(typeof render==='function') render(); return; }
   return fetchJSONRetry('/api/prep/merged?ids='+ids.join(',')).then(function(d2){
@@ -777,9 +774,9 @@ function getFixedIdx(name, cat){
 let prepData = null;
 // ⭐ 地址多选筛选（2026-11-20）：同日多地址要分给不同师傅带走。
 //    prepAddrFull = 未筛选的全量合并数据（含所有订单/地址，作地址选项来源）；
-//    prepAddrSelected = 勾选的地址组(Set)，空=全部地址。
+//    prepAddrSel = 当前单选的地址组名，''=全部地址（2026-11-29 单选机制，见上方说明）。
 let prepAddrFull = null;
-let prepAddrSelected = new Set();
+let prepAddrSel = '';
 let currentMode = 'board';
 // 简略表固定用「备餐批次」：先按时间档（外地单按"用餐时间-1h"提前一档），
 // 档内再按套餐规格聚在一起（相同规格可一起备），组内按备餐时间先后排。
@@ -1229,7 +1226,7 @@ function loadPrep(){
       prepData = d2.data;
       prepData.__date = 'focus';
       prepAddrFull = null;   // 单订单模式无地址筛选
-      prepAddrSelected.clear();
+      prepAddrSel = '';
       const o = (prepData.orders||[]).find(x=>x.id===focusOid);
       if(o) renderFocusHeader(o);
       document.getElementById('ordersCard').style.display='none';
@@ -1247,7 +1244,7 @@ function loadPrep(){
     prepData = cached.data;
     prepData.__date = d;
     prepAddrFull = cached.data;   // 地址筛选全量源
-    prepAddrSelected = new Set(addrGroupsOf(cached.data.orders));   // 默认全部地址选中
+    prepAddrSel = '';   // 缓存撑画面时默认全部地址
     render();
     renderDateChips();
     const mins = Math.max(1, Math.round((Date.now() - cached.t) / 60000));
@@ -1270,22 +1267,22 @@ function loadPrep(){
       return;
     }
     prepStaleNote('');
-    // ⭐ 地址筛选：自动刷新(每60s)/勾选刷新时保留当前勾选，不被重置成全部。
-    //    只保留在新数据里仍然存在的地址；换日期/归属后地址对不上则自然回退到全选。
-    const _prevSel = new Set(prepAddrSelected);
+    // ⭐ 地址筛选（2026-11-29 单选机制）：保留条件=团队/归属参数没变 且 选中地址仍在新数据里；
+    //    否则一律回全部（修「简略表切团队后进合并视图地址没默认全选」：上一批团队的地址残留被保留成交集）。
+    const _prevTeam = (prepAddrFull && typeof prepAddrFull.__team==='number') ? prepAddrFull.__team : null;
+    const _prevBy = (prepAddrFull && typeof prepAddrFull.__by==='string') ? prepAddrFull.__by : null;
     const _newGroups = addrGroupsOf(d2.data.orders);
-    const _keep = Array.from(_prevSel).filter(function(g){ return _newGroups.indexOf(g)>=0; });
     prepData = d2.data;
     prepData.__date = d;
     prepData.__team = _teamParam;   // 标记这批数据是按哪个团队取的（0=全量），供 toggleBoardTeam 判断本地覆盖
+    prepData.__by = prepBy||'';
     prepAddrFull = d2.data;
-    // 之前是全选(全部)、或勾选地址已不存在 → 恢复全选；否则保留用户勾选
-    const _wasAll = _prevSel.size===0 || _newGroups.every(function(g){ return _prevSel.has(g); });
-    prepAddrSelected = (_wasAll || !_keep.length) ? new Set(_newGroups) : new Set(_keep);
+    const _scopeChanged = (_prevTeam!==null && _prevTeam!==_teamParam) || (_prevBy!==null && _prevBy!==(prepBy||''));
+    if(_scopeChanged || (prepAddrSel && _newGroups.indexOf(prepAddrSel)<0)) prepAddrSel='';
     prepCacheSave(d, d2.data);
     osClearCache();     // 数据刷新了 -> "这一单的菜"也重新取，别显示旧的
     // ⭐ 若正处于地址筛选态，刷新后按保留的勾选重新拉筛选明细（否则画面会变回全量）
-    if(currentMode==='merged' && !addrAllSelected()){
+    if(currentMode==='merged' && prepAddrSel){
       applyAddrFilter();
     } else {
       render();
