@@ -1711,14 +1711,16 @@ def order_detail(oid):
     if o.get("setup_flag") is None:
         o["setup_flag"] = _gs
     # 配送费建议值：**和财务页成本用同一套逻辑**——
-    # 搭建 → 场地单价 × 份数；不搭建（半包=纯配送）→ 按距离档默认（profit._half_delivery_default）：
+    # 搭建(团队1) → 场地单价 × 份数；不搭建/团队2（配送由我们另找）→ 按距离档默认（profit._half_delivery_default）：
     # 近场15/市区23/远郊45，手填永远优先。订单页用它做默认值，用户仍可手改。
     try:
         from profit import _half_delivery_default as _hdd
         _half_fee, _half_tier = _hdd(o.get("address") or "")
     except Exception:
         _half_fee, _half_tier = 0.0, "unavailable"
-    if o.get("setup_flag") == 0 and not o.get("delivery_fee"):
+    # ⭐ 2026-12-01：团队2也走距离档——团队2只搭建不配送，配送由我们另找，
+    #    和半包同理（近场15/市区23/远郊45），不能按搭建单的场地单价×份数算。
+    if ((o.get("setup_flag") == 0) or ((o.get("delivery_team") or 1) == 2)) and not o.get("delivery_fee"):
         o["suggested_delivery_fee"] = round(float(_half_fee), 2)
     else:
         o["suggested_delivery_fee"] = round(float(_gf or 0), 2)

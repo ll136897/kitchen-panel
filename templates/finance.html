@@ -2021,7 +2021,7 @@ function renderPf(p){
           <input type="number" step="1" id="pfQty" value="${it.qty!=null?it.qty:''}" title="单数" onchange="pfSaveOut()"> <span class="eq">单 ×</span>
           <input type="number" step="1" id="pfUp" value="${it.unit_price!=null?it.unit_price:''}" title="单价" onchange="pfSaveOut()">
         </span>`}
-        <span class="pf-val out">＝ ${fmtY(it.amount)}</span>
+        ${_t2 ? `<input type="number" step="1" value="${it.amount}" title="团队2固定搭建费（可直接改）" style="margin-left:auto;font-size:15px;font-weight:800;color:#c0392b;width:88px" onchange="pfSave('outsource',{amount:this.value})">` : `<span class="pf-val out">＝ ${fmtY(it.amount)}</span>`}
         ${_t2 ? `<div style="flex:1 1 100%;font-size:12px;font-weight:700;color:#7a5a44;line-height:1.5;margin-top:2px">团队2固定搭建费 <span style="color:#3a2416">${kpiEsc(it.t2_desc||'按套餐分开收')}${Number(it.t2_gear)>0?(' ＋ 加装备¥'+it.t2_gear):''}</span></div>` : ''}
         <div class="hint">${it.detail||it.hint}${it.overridden?` <button class="btn btn-sm" onclick="pfClear('outsource')" style="font-size:10px;padding:1px 6px">恢复自动</button>`:''}</div>
       </div>`;
@@ -2047,7 +2047,7 @@ function renderPf(p){
       html += `<div class="pf-row">
         <span class="nm">🚚 ${it.name}</span>
         <input type="number" step="1" value="${_dv}" style="margin-left:auto" onchange="pfSaveDelivery(this.value)">
-        <div class="hint">${it.hint}${_isSetup?'　⚠️ 搭建单：配送已含在搭建费内，此项仅记录、不计入成本':''}${_od.delivery_fee!=null?'':'　<span class="pf-tag pf-ok">自动</span>'}</div>
+        <div class="hint">${it.detail||it.hint}${_isSetup?'　⚠️ 搭建单：配送已含在搭建费内，此项仅记录、不计入成本':''}${(_od.delivery_team||1)===2?'　<span class="pf-tag pf-ok">另找配送·可改</span>':((_od.delivery_fee!=null)?'':'　<span class="pf-tag pf-ok">自动</span>')}</div>
       </div>`;
     } else {
       html += `<div class="pf-row">

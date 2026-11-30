@@ -447,15 +447,23 @@ def _team2_setup_fee_multi(people_total, pkgs, cfg=None):
 
 def _delivery_cost(o, setup, people=0, cfg=None):
     """配送费（只有真正配送才计）：
-      · 团队2（租赁门店）=只搭建、不配送 → 0（固定费是搭建费，走 outsource）
+      · 团队2（租赁门店）=只搭建不配送 → 配送由我们另找，按地址距离档默认（近场15/市区23/远郊45），手填优先
       · 搭建单的配送已含在搭建费里 → 0
       · 自提/老板送/顺带/自己送 → 0
       · 平台配送(滴滴/闪送/货拉拉…) → 用记录的 delivery_fee；没记录则暂计0
       · 空（未标注配送方式）→ 暂计0，提示补录
     ⭐ 2026-11-29 用户定稿：此前把团队2固定费放在这里（写成"配送费130"）是科目放错，
-       已移到搭建费 outsource；此函数对团队2固定返回0。"""
+       已移到搭建费 outsource；团队2的【配送】成本按距离档默认（2026-12-01 改，不再为0）。"""
     if (o.get("delivery_team") or 1) == 2:
-        return 0.0, "团队2（租赁门店）：只负责搭建、不配送，配送费0（固定费计在搭建费）"
+        # ⭐ 2026-12-01 用户定稿：团队2只提供装备+搭建回收、**不配送** → 我们得另找人配送，
+        #    这笔是真实成本必须计入（原返回0导致利润虚高）。复用半包距离档真相源：近场15/市区23/远郊45；
+        #    手填 orders.delivery_fee 永远优先，后期可改。
+        _dp2 = (o.get("delivery_person") or "").strip()
+        _df2 = o.get("delivery_fee")
+        if _df2 is not None:
+            return float(_df2), "团队2不配送、另找配送费 ¥%g（手填；固定搭建费在搭建费项）" % float(_df2)
+        _fee2, _tier2 = _half_delivery_default(o.get("address") or "", cfg)
+        return _fee2, "团队2不配送、我们另找配送：默认 ¥%g（%s，%s；手填优先）" % (_fee2, _tier2, _dp2 or "平台配送")
     if setup == 1:
         return 0.0, "搭建单：配送含在搭建费内"
     dp = (o.get("delivery_person") or "").strip()
