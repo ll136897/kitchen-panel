@@ -2004,9 +2004,11 @@ function renderPf(p){
     } else if(it.kind === 'outsource'){
       const _od = p.order || {};
       const _setupNow = (_od.setup_flag === 1) ? '1' : '0';
-      // ⭐ 2026-11-30 用户定：团队2=固定搭建费、不配送，不套「搭建是/否 + 1单×100」那套
-      //    （那是团队1的结算方式）。团队2只显示金额+固定费小字；团队1保持原来的可改单数/单价。
-      const _t2 = ((_od.delivery_team||1) === 2);
+      // ⭐ 2026-11-30 用户报「团队2王女士成本里孤零零一个180，怎么算的、没小标题、和团队1抬头不匹配」：
+      //    团队2不套团队1的「搭建是/否 + 单×单价」控件（那是团队1结算方式），但必须给一个
+      //    **独立一行的小标题**：团队2固定搭建费 + 套餐费 + 加装备费，和团队1科目抬头对齐。
+      //    实测：塞在中间会把「自动」标签挤到下一行、加装备那截被省略号截断——改为独占一行完整显示。
+      const _t2 = !!it.t2_mode || ((_od.delivery_team||1) === 2);
       html += `<div class="pf-row">
         <span class="nm">🏕️ ${it.name} ${it.overridden?'<span class="pf-tag pf-warn">手改</span>':'<span class="pf-tag pf-ok">自动</span>'}</span>
         ${_t2 ? '' : `<span class="pf-ctl">
@@ -2019,7 +2021,8 @@ function renderPf(p){
           <input type="number" step="1" id="pfQty" value="${it.qty!=null?it.qty:''}" title="单数" onchange="pfSaveOut()"> <span class="eq">单 ×</span>
           <input type="number" step="1" id="pfUp" value="${it.unit_price!=null?it.unit_price:''}" title="单价" onchange="pfSaveOut()">
         </span>`}
-        <span class="pf-val out"${_t2?' style="margin-left:auto"':''}>${_t2?'':'＝ '}${fmtY(it.amount)}</span>
+        <span class="pf-val out">＝ ${fmtY(it.amount)}</span>
+        ${_t2 ? `<div style="flex:1 1 100%;font-size:12px;font-weight:700;color:#7a5a44;line-height:1.5;margin-top:2px">团队2固定搭建费 <span style="color:#3a2416">${kpiEsc(it.t2_desc||'按套餐分开收')}${Number(it.t2_gear)>0?(' ＋ 加装备¥'+it.t2_gear):''}</span></div>` : ''}
         <div class="hint">${it.detail||it.hint}${it.overridden?` <button class="btn btn-sm" onclick="pfClear('outsource')" style="font-size:10px;padding:1px 6px">恢复自动</button>`:''}</div>
       </div>`;
     } else if(it.kind === 'other'){

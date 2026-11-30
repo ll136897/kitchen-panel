@@ -599,6 +599,7 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
     #    按套餐人数档(3人130/4人140/6人150/8人180/10人200)，进 outsource 科目（不是配送费）；
     #    不占我们库存、也不付我们自己的搭建队。
     t2_mode = ((o.get("delivery_team") or 1) == 2)
+    t2_fee, t2_desc, gear_fee, gear_desc = 0.0, "", 0.0, ""   # 团队2明细字段（非团队2保持空）
     if (o.get("delivery_team") or 1) == 2:
         _t2_pkgs = pkgs
         if _t2_pkgs is None:
@@ -620,7 +621,12 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
         "outsource": {"amount": outsource_amount,
                       "qty": (None if t2_mode else units),
                       "unit_price": (None if t2_mode else out_price),
-                      "detail": outsource_detail},
+                      "detail": outsource_detail,
+                      "t2_mode": t2_mode,
+                      "t2_base": round(t2_fee, 2) if t2_mode else None,
+                      "t2_gear": round(gear_fee, 2) if t2_mode else None,
+                      "t2_desc": (t2_desc if t2_mode else ""),
+                      "t2_gear_desc": (gear_desc if t2_mode else "")},
         "fuel": {"amount": fuel_amount, "detail": fuel_detail},
         "labor": {"amount": labor_auto, "detail": labor_detail},
         "consume": {"amount": float(d.get("consume", 0) or 0)},
@@ -678,6 +684,9 @@ def order_profit(db, oid, cfg=None, bulk=None):
             "unit_price": (float(ov["unit_price"]) if ov and ov.get("unit_price") is not None else a.get("unit_price")),
             "locked": (kind == "food"),      # 食材不允许直接改总额（改食材单价即可）
             "note": (ov["note"] if ov else None),
+            "t2_mode": bool(a.get("t2_mode")),
+            "t2_base": a.get("t2_base"), "t2_gear": a.get("t2_gear"),
+            "t2_desc": a.get("t2_desc") or "", "t2_gear_desc": a.get("t2_gear_desc") or "",
         })
     for e in extras:
         amt = round(float(e["amount"] or 0), 2)
