@@ -245,11 +245,15 @@ def init_db():
                 stock_deducted_at TEXT,            -- 已按本单出库(扣库存)的时间，NULL=未出库
                 delivered INTEGER DEFAULT 0,       -- 简略备餐表"送达"勾（0/1）：装备/场地已弄好
                 served INTEGER DEFAULT 0,          -- 简略备餐表"出餐"勾（0/1）：菜已出给客户
-                delivery_team INTEGER DEFAULT 1    -- 配送团队：1=太阳(团队1) 2=月亮(团队2)
+                delivery_team INTEGER DEFAULT 1,   -- 配送团队：1=团队1(全流程) 2=团队2(只搭建)
+                team_settled INTEGER DEFAULT 0     -- ⭐2026-12-01 团队费用结算：0=未结/1=已结(付给对应团队)
             )
         """)
         # 迁移：老库补 payment_status / deposit_status / deleted_at（回收站）/ discount（优惠）/ stock_deducted_at（出库）
         cols = [r[1] for r in cur.execute("PRAGMA table_info(orders)").fetchall()]
+        # ⭐ 2026-12-01 团队结算状态
+        if "team_settled" not in cols:
+            cur.execute("ALTER TABLE orders ADD COLUMN team_settled INTEGER DEFAULT 0")
         if "payment_status" not in cols:
             cur.execute("ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'unpaid'")
         if "deposit_status" not in cols:

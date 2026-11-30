@@ -989,6 +989,16 @@ def period_overview(db, date_from=None, date_to=None, cfg=None, extra_clause="",
             "package_label": p.get("package_label", ""),
             "setup": p.get("setup"),
             "delivery_team": (p.get("order") or {}).get("delivery_team") or 1,  # 配送团队（团队2自带装备无我们的搭建费，自检排除）
+            # ⭐ 2026-12-01 团队结算：应付该团队的钱（财务页团队结算条汇总用）
+            #   团队1全流程→搭建费+配送费都付它；团队2只搭建不配送→只付搭建费。
+            "team_payable": round(float(bk.get("outsource", 0.0)) +
+                                  (float(bk.get("fuel", 0.0)) if ((p.get("order") or {}).get("delivery_team") or 1) != 2 else 0.0), 2),
+            "team_settled": int((p.get("order") or {}).get("team_settled") or 0),
+            # ⭐ 2026-12-01 团队结算：应付该团队的钱（财务页团队结算条汇总用）
+            #   团队1全流程→搭建费+配送费都付它；团队2只搭建不配送→只付搭建费。
+            "team_payable": round(float(bk.get("outsource", 0.0)) +
+                                  (float(bk.get("fuel", 0.0)) if ((p.get("order") or {}).get("delivery_team") or 1) != 2 else 0.0), 2),
+            "team_settled": int((p.get("order") or {}).get("team_settled") or 0),
             "payment_status": p["payment_status"],
             "deposit_status": p.get("deposit_status"),
             "deposit": p["deposit"],
@@ -1159,6 +1169,16 @@ def period_real_profit(db, date_from=None, date_to=None, cfg=None, extra_clause=
             "package_label": p.get("package_label", ""),
             "setup": p.get("setup"),
             "delivery_team": (p.get("order") or {}).get("delivery_team") or 1,  # 配送团队（团队2自带装备无我们的搭建费，自检排除）
+            # ⭐ 2026-12-01 团队结算：应付该团队的钱（财务页团队结算条汇总用）
+            #   团队1全流程→搭建费+配送费都付它；团队2只搭建不配送→只付搭建费。
+            "team_payable": round(float(bk.get("outsource", 0.0)) +
+                                  (float(bk.get("fuel", 0.0)) if ((p.get("order") or {}).get("delivery_team") or 1) != 2 else 0.0), 2),
+            "team_settled": int((p.get("order") or {}).get("team_settled") or 0),
+            # ⭐ 2026-12-01 团队结算：应付该团队的钱（财务页团队结算条汇总用）
+            #   团队1全流程→搭建费+配送费都付它；团队2只搭建不配送→只付搭建费。
+            "team_payable": round(float(bk.get("outsource", 0.0)) +
+                                  (float(bk.get("fuel", 0.0)) if ((p.get("order") or {}).get("delivery_team") or 1) != 2 else 0.0), 2),
+            "team_settled": int((p.get("order") or {}).get("team_settled") or 0),
             "payment_status": p["payment_status"], "deposit_status": p.get("deposit_status"),
             "deposit": p["deposit"], "fixed_alloc": fixed_alloc, "by_kind": bk,
             "delivery_fee": (p.get("order") or {}).get("delivery_fee") or 0.0,

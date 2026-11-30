@@ -7,6 +7,10 @@
 <link rel="stylesheet" href="/static/style.css">
 <style>
 .detail-card{background:#fff;border:1px solid var(--border-l);border-radius:12px;padding:14px;margin:10px 0}
+/* ⭐ 2026-12-01 团队标识：塞进「归属」格的值里，不增加格子/行/版面 */
+.team-tag{display:inline-block;font-size:11px;font-weight:800;line-height:1;padding:2px 6px;border-radius:999px;margin-left:6px;vertical-align:middle}
+.team-tag.t1{background:#e74c3c;color:#fff}
+.team-tag.t2{background:#6e8090;color:#fff}
 .detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
 .detail-grid .cell{background:#faf6ef;padding:8px 10px;border-radius:8px}
 .detail-grid .k{font-size:11px;color:var(--muted);margin-bottom:2px}
@@ -257,7 +261,7 @@ function loadDetail(){
       ${(o.setup_time ? `<div class="cell"><div class="k">🛠 搭建时间</div><div class="v">${o.setup_time}</div></div>` : '')}
       <div class="cell"><div class="k">🧾 记账</div><div class="v" style="font-size:13px">${(o.menu_name||((o.packages&&o.packages[0])?o.packages[0].pkg_name:'')||'-')}${o.setup_flag===1?' · 搭建':(o.setup_flag===0?' · 不搭建':'')}${o.delivery_fee?' · 配送¥'+o.delivery_fee:''}${o.delivery_person?' · '+o.delivery_person:''}${o.source?' · '+o.source:''}</div></div>
       <div class="cell"><div class="k">📋 状态</div><div class="v">${stMap[o.status]||o.status}</div></div>
-      <div class="cell"><div class="k">👤 归属</div><div class="v">${ownerText(o)}</div></div>
+      <div class="cell"><div class="k">👤 归属</div><div class="v">${ownerText(o)}${((o.delivery_team||1)===2) ? '<span class="team-tag t2">团队2</span>' : '<span class="team-tag t1">团队1</span>'}</div></div>
       ${(o.entered_by && o.created_by && o.entered_by !== o.created_by) ?
         `<div class="cell"><div class="k">✍️ 代录</div><div class="v" style="font-size:13px;color:var(--muted)">由 ${prettyName(o.entered_by_name)} 代为录入</div></div>` : ''}
       <div class="cell" style="grid-column:1/-1"><div class="k">📝 备注</div><div class="v">${o.note||'-'}</div></div>

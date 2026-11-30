@@ -5948,6 +5948,44 @@ def analytics_overview():
     }})
 
 
+@app.route("/api/finance/team-settle", methods=["POST"])
+def team_settle():
+    """团队费用结算（2026-12-01）：把订单标记为「已付给对应团队」。
+    两种用法：
+      ① 单笔：body {oid: 订单id, settled: 0|1}
+      ② 批量：body {team: 1|2, settled: 1, date_from, date_to} —— 把该区间该团队未结的单全标已结
+    权限：看人人可看，改只认归属（_can_touch_order），别人改原数据 → 404。
+    结算金额不用传——后端按 profit 口径算（团队1=搭建+配送；团队2=搭建），前端只翻状态。
+    """
+    data = request.get_json(force=True) or {}
+    db = g.db
+    cur = db.cursor()
+    settled = 1 if data.get("settled", 1) else 0
+    oid = data.get("oid")
+    if oid:
+        if not _can_touch_order(db, int(oid)):
+            return _deny_order()
+        cur.execute("UPDATE orders SET team_settled=? WHERE id=?", (settled, int(oid)))
+        db.commit()
+        return jsonify({"ok": True, "updated": 1})
+    team = data.get("team")
+    if team not in (1, 2, "1", "2"):
+        return jsonify({"ok": False, "msg": "缺少订单号或团队号"}), 400
+    # 批量：同一区间 + 归属筛选（用 _signer_clause 与财务页口径一致）+ 门店隔离
+    date_from, date_to = data.get("date_from"), data.get("date_to")
+    sc, sp = _signer_clause(data, "")
+    stc, stp = store_scope(getattr(g, "cur_user", None), data.get("store"))
+    # sc/stc 自带 " AND " 前缀（_signer_clause/store_scope 约定），直接接在基础条件后，不能再 join
+    where = "COALESCE(delivery_team,1)=? AND deleted_at IS NULL AND status!='cancelled'"
+    params = [int(team)]
+    if date_from: where += " AND booking_date>=?"; params.append(date_from)
+    if date_to: where += " AND booking_date<=?"; params.append(date_to)
+    where += sc + stc; params.extend(sp); params.extend(stp)
+    cur.execute("UPDATE orders SET team_settled=? WHERE " + where, [settled] + params)
+    db.commit()
+    return jsonify({"ok": True, "updated": cur.rowcount})
+
+
 @app.route("/api/finance/payment/<int:oid>", methods=["POST"])
 def update_payment(oid):
     """更新订单货款状态"""

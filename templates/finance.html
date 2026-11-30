@@ -363,6 +363,8 @@
           <button class="ltab" id="dtOff" onclick="setDepMode(false)">不算</button>
           <button class="ltab" id="dtOn" onclick="setDepMode(true)">含折旧</button>
         </div>
+        <!-- ⭐ 2026-12-01 团队结算条：塞在标题行右侧，不新增行/版面；点「结清」批量标记已付 -->
+        <div id="teamSettleBar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px" onclick="event.stopPropagation()"></div>
         <div id="profitSummary" class="muted" style="font-size:12px"></div>
       </div>
     </div>
@@ -818,6 +820,24 @@ function ownerTagOf(o){
   return `<span class="who-tag ${cls}">${s}</span>`;
 }
 // 归属紧凑拆分：把一组订单按 created_by 拆成 "●刘5 ●孙3 ●未标注1"（财务页利润订单只带 created_by，用 SIGNERS 映射名字）
+// ⭐ 2026-12-01 单笔结算徽标：塞在客户名后，不增加列/版面；点一下切换已结/未结。
+function teamSettleTagOf(o){
+  const t=Number(o.delivery_team)||1;
+  const settled=!!o.team_settled;
+  const color=t===2?'#6e8090':'#e74c3c';
+  return `<span class="pf-tag" title="团队${t}费用${settled?'已结清（点一下撤销）':'未结（点一下标记已付）'} · 应付¥${o.team_payable||0}" `+
+    `style="background:${settled?'#e8f5e9':'#fdecea'};color:${settled?'#2e7d32':'#b3261e'};cursor:pointer;margin-left:4px" `+
+    `onclick="toggleOrderSettle(${o.id},${settled?'true':'false'})">${settled?'✔已结':'团队'+t+'未结'}</span>`;
+}
+// ⭐ 2026-12-01 单笔结算徽标：塞在客户名后，不增加列/版面；点一下切换已结/未结。
+function teamSettleTagOf(o){
+  const t=Number(o.delivery_team)||1;
+  const settled=!!o.team_settled;
+  const color=t===2?'#6e8090':'#e74c3c';
+  return `<span class="pf-tag" title="团队${t}费用${settled?'已结清（点一下撤销）':'未结（点一下标记已付）'} · 应付¥${o.team_payable||0}" `+
+    `style="background:${settled?'#e8f5e9':'#fdecea'};color:${settled?'#2e7d32':'#b3261e'};cursor:pointer;margin-left:4px" `+
+    `onclick="toggleOrderSettle(${o.id},${settled?'true':'false'})">${settled?'✔已结':'团队'+t+'未结'}</span>`;
+}
 function ownerBreakdown(list){
   if(!list || !list.length) return '';
   const m = {};
@@ -1787,7 +1807,40 @@ function gotoCostCfg(target){
   if(focusEl && focusEl.focus) setTimeout(()=>{ try{ focusEl.focus(); }catch(e){} }, 450);
 }
 
+// ⭐ 团队结算条（2026-12-01）：当前区间两团队待结金额，一键结清。
+//   应付口径：团队1=搭建费+配送费(全流程自己送)；团队2=搭建费(配送我们另找人付，不算它)。
+function renderTeamSettleBar(orders){
+  const box=document.getElementById('teamSettleBar'); if(!box) return;
+  const sums={1:{amt:0,n:0,unsettled:0},2:{amt:0,n:0,unsettled:0}};
+  (orders||[]).forEach(o=>{
+    const t=Number(o.delivery_team)||1; const s=sums[t]; if(!s) return;
+    s.n++; s.amt+=Number(o.team_payable||0);
+    if(!o.team_settled) s.unsettled++;
+  });
+  const fmt=t=>'团队'+t+' <b style="color:'+(t===1?'#c0392b':'#5a6b7a')+'">¥'+(Math.round(sums[t].amt*100)/100).toFixed(2)+'</b>'+
+    '<span style="font-size:11px;color:#999">('+sums[t].n+'单'+(sums[t].unsettled?(' · '+sums[t].unsettled+'未结'):' · 已结清')+')</span>';
+  box.innerHTML='<span title="应付团队的钱：团队1=搭建+配送；团队2=仅搭建">🔵 团队结算</span>'+
+    '<span>'+fmt(1)+'</span><button class="btn btn-sm" style="font-size:10px;padding:1px 6px" onclick="settleTeam(1,1)">结清</button>'+
+    '<span>'+fmt(2)+'</span><button class="btn btn-sm" style="font-size:10px;padding:1px 6px" onclick="settleTeam(2,1)">结清</button>';
+}
+function settleTeam(team, settled){
+  if(!confirm((settled?'确认把团队'+team+'当前区间的单全部标记为【已结清】？':'撤销团队'+team+'的结算状态？')+'\n（只翻状态，不改动账目金额）')) return;
+  const body={team:team, settled:settled};
+  const from=document.getElementById('dateFrom'), to=document.getElementById('dateTo');
+  if(from&&from.value) body.date_from=from.value;
+  if(to&&to.value) body.date_to=to.value;
+  fetch('/api/finance/team-settle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(r=>r.json()).then(d=>{ if(!d.ok) throw new Error(d.msg||'失败'); loadAll(); showRefreshToast(); })
+    .catch(e=>alert(e.message||'网络错误'));
+}
+function toggleOrderSettle(oid, cur){
+  fetch('/api/finance/team-settle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({oid:oid,settled:cur?0:1})})
+    .then(r=>r.json()).then(d=>{ if(!d.ok) throw new Error(d.msg||'失败'); loadAll(); showRefreshToast(); })
+    .catch(e=>alert(e.message||'网络错误'));
+}
+
 function renderProfitOrders(orders){
+  renderTeamSettleBar(orders);
   const tb = document.querySelector('#profitTable tbody');
   const cards = document.getElementById('profitCards');
   if(!orders.length){
@@ -1801,7 +1854,7 @@ function renderProfitOrders(orders){
     const depBadge = `<span class="badge badge-${o.deposit_status||'pending'}">${DEP_LABEL[o.deposit_status]||'待退'}</span>`;
     return `<tr>
       <td>${(o.booking_date||'').slice(5)}</td>
-      <td style="text-align:left">${o.contact_name||'-'}${ownerTagOf(o)}</td>
+      <td style="text-align:left">${o.contact_name||'-'}${ownerTagOf(o)}${teamSettleTagOf(o)}${teamSettleTagOf(o)}</td>
       ${pkgCellRaw(o)}
       <td>${fmtY(o.revenue)}</td>
       <td class="c-opt">${fmtY(o.cost_total)}</td>
@@ -1824,7 +1877,7 @@ function renderProfitOrders(orders){
     const zeroNote = (o.revenue<=0) ? '（没填金额）' : '';
     return `<div class="pf-card">
       <div class="top">
-        <span class="who">${o.contact_name||'（无联系人）'}${ownerTagOf(o)}</span>
+        <span class="who">${o.contact_name||'（无联系人）'}${ownerTagOf(o)}${teamSettleTagOf(o)}${teamSettleTagOf(o)}</span>
         <span class="when">${fmtShortDate(o.booking_date)}</span>
       </div>
       <div class="line"><span>收入 ${fmtY(o.revenue)}${zeroNote}</span><span>成本 ${fmtY(o.cost_total)}</span></div>
