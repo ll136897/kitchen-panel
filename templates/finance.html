@@ -416,7 +416,7 @@
       </div>
       <div class="settle-note" id="settleNote"></div>
       <div class="settle-owners" id="settleOwners"></div>
-      <div class="settle-foot">应付口径：团队1 = 搭建费 + 配送费（全流程）；团队2 = 仅搭建费（配送我们另找人）。结清只翻状态、不改金额。</div>
+      <div class="settle-foot">应付口径：团队1 = 搭建费 + 配送费（全流程）；团队2 = 装备+搭建费（含外加装备；配送我们另找人）。结清只翻状态、不改金额。</div>
     </div>
   </div>
 
@@ -1869,7 +1869,7 @@ function gotoCostCfg(target){
 }
 
 // ⭐ 团队费用结算卡片（2026-12-01 重做）：独立模块，收起=一行摘要，展开=按归属人分块、每块团队1/2分行。
-//   数据源 /api/finance/team-summary（和21点提醒共用）；团队1=搭建+配送，团队2=仅搭建。
+//   数据源 /api/finance/team-summary（和21点提醒共用）；团队1=搭建+配送，团队2=装备+搭建。
 let settleDates = [];   // 空=默认当天(没单回退上一天)
 let settleOpen = false;
 let settleData = null;
@@ -1885,7 +1885,7 @@ function openSettleDetail(ownerId, team){
   document.getElementById('kpiTitle').textContent='团队'+team+' · '+who+' 的逐单明细';
   document.getElementById('kpiSub').textContent=(d.dates||[]).join('、')+' · 共 '+items.length+' 单 · 合计 ¥'+Number(a.amt||0).toFixed(2);
   document.getElementById('kpiBody').innerHTML = items.length ? items.map(it=>{
-    const split=(team==='2') ? ('搭建¥'+Number(it.outsource||0).toFixed(2)) :
+    const split=(team==='2') ? ('装备+搭建¥'+Number(it.outsource||0).toFixed(2)) :
       ('搭建¥'+Number(it.outsource||0).toFixed(2)+' + 配送¥'+Number(it.fuel||0).toFixed(2));
     return '<div class="settle-item">'+
       '<span class="settle-item-nm">'+(it.date?it.date.slice(5)+' ':'')+escHtml(it.name||'—')+' <small>'+split+'</small></span>'+
@@ -1943,7 +1943,7 @@ function loadSettleCard(){
          '<div class="settle-owner-head"><span class="settle-owner-name">'+name(id)+' · 应付</span><span class="settle-owner-sum">¥'+sum.toFixed(2)+'</span></div>'+
          '<div class="settle-owner-rows">'+
            row('1',a1,'搭建+配送','搭建+配送')+
-           row('2',a2,'仅搭建','仅搭建')+
+           row('2',a2,'装备+搭建','装备+搭建')+
          '</div></div>';
     });
     box.innerHTML=h||'<div class="settle-empty">所选日期没有团队单</div>';

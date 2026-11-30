@@ -319,7 +319,7 @@
 
 
 - ⭐ **结算卡片必须能看到每单**：`/api/finance/team-summary` 的 `per_owner[t].items[]` 返回逐单（id/date/name/amt/outsource/fuel/settled/menu_name），金额和汇总同源（order_profit），团队金额口径=汇总那套。
-- **展示**：每个团队行下有「▾ 明细 N 单（看每单金额 / 改费用）」开关（默认收起，不占版面），展开后每单一行：`日期 客户名 搭建¥X[+配送¥Y] | 应付¥Z | [改]`。团队1显示搭建+配送拆分，团队2只显示搭建。
+- **展示**：每个团队行下有「▾ 明细 N 单（看每单金额 / 改费用）」开关（默认收起，不占版面），展开后每单一行：`日期 客户名 搭建¥X[+配送¥Y] | 应付¥Z | [改]`。团队1显示搭建+配送拆分，团队2显示「装备+搭建」（金额含外加装备费）。
 - **单笔改费**：每单「改」按钮 = `openPf(oid)` 打开成本弹窗改搭建费/配送费；pfSave 保存后 loadAll() 会重新拉结算卡片同步金额；`settleDetailOpen[owner|team]` 记住展开状态，改完一笔刷新后明细仍展开，能接着改下一笔。
 - ⚠️ 坑：orders 表没有 `packages` 列（只有 pkgs_manual/menu_name），接口 SELECT 用 `o.menu_name`，别写 `o.packages`（500）。
 
@@ -343,6 +343,11 @@
 
 
 - **分归属人**：结算条数据源 `GET /api/finance/team-summary` 返回 `per_owner`（按 created_by 分组的 team1/team2 应付/单数/未结数），前端顶部按「归属人 × 团队」逐条显示，每人后面带「结」按钮（传 `by=归属id`）；顶部归属筛选条(finBy)继续生效。
+- ⭐ **团队2应付标签 =「装备+搭建」（2026-12-01 用户批「应付模块写仅搭建不合理」后定稿）**：
+  - **口径**：团队2=户外租赁公司，自带装备并负责搭建回收（不配送）。它的 outsource 金额 = `固定搭建费(按人数档) + 外加装备费`（profit.py `_team2_setup_fee_multi` + `_team2_extra_gear_fee`，第617行相加）——金额一直含装备费，只是旧标签「仅搭建」把装备那块隐掉了，用户看着以为少算。
+  - **改法**：应付口径所有显示文字统一「仅搭建」→「装备+搭建」：结算卡片口径说明、团队行 sub 标签、逐单明细拆分 `装备+搭建¥X`、21点提醒 `🔵 团队2（装备+搭建）`、接口注释、LOGIC 逐单展示。**只改文字，金额逻辑一行不动**。
+  - ⚠️ **成本口径的「仅搭建单/仅搭建套餐」不动**：那是「搭建=全包 vs 不搭建=半包」的业务分类术语（calculator/profit/LOGIC 成本章节），跟团队2应付标签是两码事，别一起替换。
+
 - ⭐⭐ **结算日期清单只列「有团队订单的日期」（2026-12-01 用户批「按自然月不合理」后定稿）**：
   - **根因**：原 `openSettleDates()` 用 JS `new Date()` 硬造「近14个自然日」，与数据库有没有单无关——11-30、11-26~23 等一堆空日期也能选，用户得自己翻。
   - **新口径**：后端 `GET /api/finance/settle-dates` 只返回 `orders` 里 `deleted_at IS NULL AND status!='cancelled' AND booking_date!=''` 的真实日期，`GROUP BY booking_date` 倒序，每项带 `date / n(当天单数) / unsettled(未结数)`；口径同 team-summary：`_signer_clause(by)` + `store_scope` 归属/门店隔离一起生效（切归属则日期跟着变）。
