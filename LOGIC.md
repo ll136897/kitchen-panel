@@ -348,7 +348,8 @@
   - **两个独立页**：`/finance/team-sheet/1`（团队1 搭建+配送）、`/finance/team-sheet/2`（团队2 装备+搭建），路由 `/finance/` 前缀自动继承 partner 鉴权；团队1红#e74c3c/团队2蓝灰#6e8090 与团队色一致。
   - **数据真相源单一**：`GET /api/finance/team-sheet?team=1|2&dates=` 返回该团队跨归属人逐单（date/name/pkg/outsource/fuel/amt/settled）+ total/unsettled/n_unsettled；**与 team-summary 共用 `_team_payable_parts()` 一个函数算单笔**，实测团队2同日两接口应付均¥740完全一致，杜绝各算各的。
   - 只列有单日期（复用 settle-dates）、默认当天/回退最近有单日；`@media print` 隐藏工具条只留对账单主体，打印/截图干净；底部签字栏+口径说明方便对方确认。
-  - 财务页结算卡片头部两个入口按钮（📋团队1对账单/📋团队2对账单）新标签页打开，stopPropagation 不触发卡片折叠。
+  - ⭐⭐ **入口=弹层不跳页（2026-12-01 用户再纠正「截图页面不能放主页面、要弹出来，主页面版面不能被订单撑大」）**：财务页结算卡片头部两个入口按钮（📋团队1/团队2对账单）调 `openTeamSheet(team)` → 全屏覆盖层 `#sheetModal` 内嵌 iframe 加载 `/finance/team-sheet/<team>?embed=1`；关闭 `closeTeamSheet()` 清空 iframe src。**独立页网址仍在**（可直接访问/收藏），但财务页主页面版面一丝不变。`embed=1` 时 team_sheet.html 加 body.embedded 隐藏「返回财务」键（弹层自带关闭键）。
+  - ⚠️ 坑：弹层 HTML 必须放在 kpiModal **完整闭合之后**（曾误插进 kpi-sheet-head 内，父级 display:none 导致弹层永远不显示）——用 div 配对数校验（kpiModal段 div开==div闭）。重建多行区块时每行必须带换行符，否则整段挤成一行。
   - ⚠️ 坑：app.py 无全局 profit 导入，公共函数 `_team_payable_parts` 内 `import profit`；team 参数非法(3)重定向到1。
 
 - ⭐ **团队2应付标签 =「装备+搭建」（2026-12-01 用户批「应付模块写仅搭建不合理」后定稿）**：

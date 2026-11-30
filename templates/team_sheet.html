@@ -58,6 +58,9 @@
   .sheet-foot .rule{background:var(--tone-soft);border-radius:8px;padding:10px 12px;color:#6b5b4b;font-size:12px;margin-bottom:10px}
   .sign-row{display:flex;justify-content:space-between;gap:16px;margin-top:18px;font-size:12px;color:#8a7364}
   .sign-row span{flex:1;border-top:1px solid #ddd;padding-top:8px}
+  /* 弹层内嵌模式：隐藏"返回财务"（弹层有关闭键），工具条精简 */
+  body.embedded .back-fin{display:none!important}
+  body.embedded .tools{border-radius:10px}
   @media print{
     body{background:#fff}
     .tools,.no-print{display:none!important}
@@ -82,7 +85,7 @@
     <div class="tools-top">
       <h2>📋 团队{{ team }}对账单 <span style="font-size:11px;color:#999;font-weight:400">（核对后截图发团队，确认后转款）</span></h2>
       <div class="tools-btns">
-        <a class="btn" href="/finance">← 返回财务</a>
+        <a class="btn back-fin" href="/finance">← 返回财务</a>
         <a class="btn" href="/finance/team-sheet/{{ 2 if team==1 else 1 }}">切换团队{{ 2 if team==1 else 1 }}</a>
         <button class="btn primary" onclick="window.print()">🖨 打印/截图</button>
       </div>
@@ -130,6 +133,8 @@
 
 <script>
 const TEAM = {{ team|int }};
+const EMBED = new URLSearchParams(location.search).get("embed") === "1";
+if(EMBED){ document.body.classList.add("embedded"); }
 const RULE = {{ ('应付口径：团队1 = 搭建费 + 配送费（全流程，含取餐、搭建、配送、回收）；配送费按距离档计。' if team==1 else '应付口径：团队2 = 装备+搭建费（自带装备并负责搭建回收；按套餐人数分档收费，外加装备另计）。配送由我们另找人，不计入团队2。')|tojson }};
 let selectedDates = [];   // 空=默认当天/回退
 let availDates = [];      // 有单日期 [{date,n}]
