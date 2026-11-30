@@ -89,6 +89,14 @@ DEFAULT_CONFIG = {
     "default_outsource": 100,      # 地址没匹配到场地时用它
     "people_per_unit": 10,         # 多少人一单
     "defaults": {"fuel": 0, "consume": 0},   # 每单默认金额
+    # ⭐ 2026-11-29 用户定稿：切配人工=门店请兼职生产产品的必要开支。
+    #    11.18-11.29 实测单均 ¥44 → 后续默认就按 ¥44/单，直到用户手动改或在这里调整。
+    #    算法改为每单固定 labor_flat=44（labor_first/per_unit 留作旧模式兼容，不再用于默认）。
+    "labor_flat": 44,              # 每单切配人工固定额（元）——默认真相源
+    # ⭐ 2026-11-29 用户定稿：切配人工=门店请兼职生产产品的必要开支。
+    #    11.18-11.29 实测单均 ¥44 → 后续默认就按 ¥44/单，直到用户手动改或在这里调整。
+    #    算法改为每单固定 labor_flat=44（labor_first/per_unit 留作旧模式兼容，不再用于默认）。
+    "labor_flat": 44,              # 每单切配人工固定额（元）——默认真相源
     "labor_first": 40,             # 打包切配出餐人工：首单金额（元）
     "labor_per_unit": 25,          # 每多一个"单"（10人）增加的人工——单越大越省
     "fixed_monthly": 0,            # 每月固定开销（装备折旧、工具添置等）
@@ -186,6 +194,18 @@ def _day_cutting_labor(db, oid, cfg, units, bulk=None):
     - 手动改过 labor 的订单不参与天聚合（其手动值在 order_profit 中覆盖）。
     - 单 = 正常单按套餐份数（>10人先拆标准套餐）；特殊单手动或三桌一单（已体现在 units）。
     """
+    # ⭐ 2026-11-29 用户定稿：默认每单固定 ¥44（11.18-11.29 实测单均），
+    #    手改 order_costs 覆盖项优先（在 order_profit 里覆盖，不走这里）。
+    #    想恢复旧"按天聚合"模式：在设置页把 labor_flat 设为 0 即可。
+    _flat = float((cfg or {}).get("labor_flat", 44) or 0)
+    if _flat > 0:
+        return round(_flat, 2) if units > 0 else 0.0
+    # ⭐ 2026-11-29 用户定稿：默认每单固定 ¥44（11.18-11.29 实测单均），
+    #    手改 order_costs 覆盖项优先（在 order_profit 里覆盖，不走这里）。
+    #    想恢复旧"按天聚合"模式：在设置页把 labor_flat 设为 0 即可。
+    _flat = float((cfg or {}).get("labor_flat", 44) or 0)
+    if _flat > 0:
+        return round(_flat, 2) if units > 0 else 0.0
     l_first = float(cfg.get("labor_first", 40) or 0)
     l_per = float(cfg.get("labor_per_unit", 25) or 0)
     premium = l_first - l_per  # 首份溢价（默认 15）
@@ -474,6 +494,7 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
     # ⭐ 2026-11-29 用户定稿：团队2(租赁门店)自带装备并搭建 → 付门店的【固定搭建费】
     #    按套餐人数档(3人130/4人150/6人150/8人200/10人200)，进 outsource 科目（不是配送费）；
     #    不占我们库存、也不付我们自己的搭建队。
+    t2_mode = ((o.get("delivery_team") or 1) == 2)
     if (o.get("delivery_team") or 1) == 2:
         t2_fee, t2_grade = _team2_setup_fee(r["people"], cfg)
         outsource_amount = t2_fee
@@ -488,7 +509,9 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
     fuel_amount, fuel_detail = _delivery_cost(o, setup, people=r["people"], cfg=cfg)
     return {
         "food": {"amount": _food_cost(db, oid, o=o, pkgs=pkgs, dishes=dishes)},
-        "outsource": {"amount": outsource_amount, "qty": units, "unit_price": out_price,
+        "outsource": {"amount": outsource_amount,
+                      "qty": (None if t2_mode else units),
+                      "unit_price": (None if t2_mode else out_price),
                       "detail": outsource_detail},
         "fuel": {"amount": fuel_amount, "detail": fuel_detail},
         "labor": {"amount": labor_auto, "detail": labor_detail},

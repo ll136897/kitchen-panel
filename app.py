@@ -2305,6 +2305,76 @@ def add_daily_labor():
     return jsonify({"ok": True, "id": db.execute("SELECT last_insert_rowid()").fetchone()[0]})
 
 
+@app.route("/api/finance/labor/daily")
+def daily_labor_board():
+    """每日人工成本看板（不增加工作量：照常记转账，系统自动归到服务日并算单均）。
+
+    ⭐ 2026-11-29 用户定稿：兼职（兰/星/赖/许等）常**提前一天备餐**，转账日 ≠ 服务日。
+    所以默认 offset=1（转账日记的钱算到次日订单上），可切换 0/1/2 对比。
+    口径：服务日单均 = 当天实际人工 ÷ 当天订单数；与基准（默认44）对比，超20%标红。
+    只从支出台账自动识别兼职记录（复用 _LABOR_KW + 人名），不用用户另录一遍。
+    """
+    import datetime as _dt
+    month = request.args.get("month") or ""
+    try:
+        offset = int(request.args.get("offset", 1))
+    except Exception:
+        offset = 1
+    offset = max(0, min(7, offset))
+    try:
+        baseline = float(request.args.get("baseline", 44) or 44)
+    except Exception:
+        baseline = 44.0
+    db = g.db
+    kw_or, kw_p = "", []
+    for _k in _LABOR_KW:
+        kw_or += " OR item_name LIKE ? OR merchant LIKE ? OR note LIKE ? OR purpose LIKE ? OR cat1 LIKE ?"
+        kw_p += ["%" + _k + "%"] * 5
+    for _n in ("兰", "星", "赖", "许"):   # 用户点名的兼职，可扩展
+        kw_or += " OR merchant LIKE ? OR note LIKE ? OR item_name LIKE ?"
+        kw_p += ["%" + _n + "%"] * 3
+    sql = ("SELECT use_date AS d, amount, merchant, item_name, note, purpose FROM expenses "
+           "WHERE deleted_at IS NULL AND is_cost=1 AND (cost_kind='labor'" + kw_or + ")")
+    if month:
+        sql += " AND use_date LIKE ?"
+        kw_p.append(month + "%")
+    recs = db.execute(sql, kw_p).fetchall()
+    by_service = {}
+    for r in recs:
+        try:
+            pay = _dt.date.fromisoformat((r["d"] or "")[:10])
+        except Exception:
+            continue
+        svc = (pay + _dt.timedelta(days=offset)).isoformat()
+        if month and not svc.startswith(month):
+            continue
+        e = by_service.setdefault(svc, {"amount": 0.0, "n": 0, "people": []})
+        e["amount"] += float(r["amount"] or 0)
+        e["n"] += 1
+        who = (r["merchant"] or r["item_name"] or r["note"] or "").strip()
+        e["people"].append(who[:12])
+    where, params = ["deleted_at IS NULL", "status!='cancelled'"], []
+    if month:
+        where.append("booking_date LIKE ?"); params.append(month + "%")
+    cnt = {}
+    for r in db.execute("SELECT booking_date d, COUNT(*) n FROM orders WHERE " + " AND ".join(where) +
+                        " GROUP BY booking_date", params):
+        cnt[r["d"]] = r["n"]
+    days = sorted(set(cnt) | set(by_service), reverse=True)
+    out = []
+    for d in days:
+        orders = cnt.get(d, 0)
+        lab = round(by_service.get(d, {}).get("amount", 0), 2)
+        avg = round(lab / orders, 2) if orders else None
+        out.append({"date": d, "orders": orders, "labor": lab, "avg": avg,
+                    "over": (avg is not None and baseline > 0 and avg > baseline * 1.2),
+                    "n_pay": by_service.get(d, {}).get("n", 0),
+                    "people": by_service.get(d, {}).get("people", [])})
+    return jsonify({"ok": True, "offset": offset, "baseline": baseline, "data": out,
+                    "days_recorded": sum(1 for x in out if x["labor"] > 0),
+                    "days_missing": sum(1 for x in out if x["orders"] > 0 and x["labor"] <= 0)})
+
+
 @app.route("/api/finance/labor")
 def list_daily_labor():
     """按月看兼职工资（按天汇总），供财务页显示。"""

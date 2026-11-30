@@ -588,6 +588,32 @@
       <button class="btn btn-primary btn-sm" style="padding:10px 16px" onclick="saveLabor()">💾 记这笔</button>
     </div>
     <div id="laborList" style="margin-top:8px;font-size:12px;color:#6b4f3a"></div>
+    <!-- ⭐ 2026-11-29：每日人工成本看板——转账日自动归到服务日(提前备餐)，算单均、超标标红 -->
+    <div id="laborBoardBox" style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+        <div style="font-weight:700;font-size:13px">📊 每日人工成本（自动归到备餐日）</div>
+        <div style="font-size:11px;color:#888">
+          提前备餐 <select id="lbOffset" onchange="loadLaborBoard()" style="padding:2px 4px;border:1px solid var(--border);border-radius:5px">
+            <option value="0">当天</option><option value="1" selected>提前1天</option><option value="2">提前2天</option>
+          </select> · 基准 <input id="lbBase" type="number" value="44" step="1" style="width:52px;padding:2px 4px;border:1px solid var(--border);border-radius:5px" onchange="loadLaborBoard()"> 元/单
+        </div>
+      </div>
+      <div id="laborBoard" style="font-size:12px;color:#8a7364">点「加载看板」看每天单均是否超标。</div>
+      <button class="btn btn-sm" style="margin-top:6px" onclick="loadLaborBoard()">🔄 加载看板</button>
+    </div>
+    <!-- ⭐ 2026-11-29：每日人工成本看板——转账日自动归到服务日(提前备餐)，算单均、超标标红 -->
+    <div id="laborBoardBox" style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+        <div style="font-weight:700;font-size:13px">📊 每日人工成本（自动归到备餐日）</div>
+        <div style="font-size:11px;color:#888">
+          提前备餐 <select id="lbOffset" onchange="loadLaborBoard()" style="padding:2px 4px;border:1px solid var(--border);border-radius:5px">
+            <option value="0">当天</option><option value="1" selected>提前1天</option><option value="2">提前2天</option>
+          </select> · 基准 <input id="lbBase" type="number" value="44" step="1" style="width:52px;padding:2px 4px;border:1px solid var(--border);border-radius:5px" onchange="loadLaborBoard()"> 元/单
+        </div>
+      </div>
+      <div id="laborBoard" style="font-size:12px;color:#8a7364">点「加载看板」看每天单均是否超标。</div>
+      <button class="btn btn-sm" style="margin-top:6px" onclick="loadLaborBoard()">🔄 加载看板</button>
+    </div>
   </div>
 
   <!-- 成本与利润设置 -->
@@ -1978,9 +2004,12 @@ function renderPf(p){
     } else if(it.kind === 'outsource'){
       const _od = p.order || {};
       const _setupNow = (_od.setup_flag === 1) ? '1' : '0';
+      // ⭐ 2026-11-30 用户定：团队2=固定搭建费、不配送，不套「搭建是/否 + 1单×100」那套
+      //    （那是团队1的结算方式）。团队2只显示金额+固定费小字；团队1保持原来的可改单数/单价。
+      const _t2 = ((_od.delivery_team||1) === 2);
       html += `<div class="pf-row">
         <span class="nm">🏕️ ${it.name} ${it.overridden?'<span class="pf-tag pf-warn">手改</span>':'<span class="pf-tag pf-ok">自动</span>'}</span>
-        <span class="pf-ctl">
+        ${_t2 ? '' : `<span class="pf-ctl">
           <label style="font-size:12px;margin-right:8px;white-space:nowrap">搭建
             <select id="pfSetup" onchange="pfToggleSetup(this.value)" style="padding:2px 4px;border-radius:6px;border:1px solid var(--border)">
               <option value="1" ${_setupNow==='1'?'selected':''}>是</option>
@@ -1989,8 +2018,8 @@ function renderPf(p){
           </label>
           <input type="number" step="1" id="pfQty" value="${it.qty!=null?it.qty:''}" title="单数" onchange="pfSaveOut()"> <span class="eq">单 ×</span>
           <input type="number" step="1" id="pfUp" value="${it.unit_price!=null?it.unit_price:''}" title="单价" onchange="pfSaveOut()">
-        </span>
-        <span class="pf-val out">＝ ${fmtY(it.amount)}</span>
+        </span>`}
+        <span class="pf-val out"${_t2?' style="margin-left:auto"':''}>${_t2?'':'＝ '}${fmtY(it.amount)}</span>
         <div class="hint">${it.detail||it.hint}${it.overridden?` <button class="btn btn-sm" onclick="pfClear('outsource')" style="font-size:10px;padding:1px 6px">恢复自动</button>`:''}</div>
       </div>`;
     } else if(it.kind === 'other'){
@@ -2803,6 +2832,76 @@ function exportAllOrders(){
   const by = document.getElementById('salesBy').value;
   window.location = '/api/orders/export/all'+(by?('?by='+encodeURIComponent(by)):'');
 }
+// ⭐ 每日人工成本看板（2026-11-29）：转账日自动归到服务日(提前备餐天数)，算单均、超标标红。
+// 只从支出台账自动识别兼职转账，不用用户另录；照常记转账即可。
+function loadLaborBoard(){
+  const box = document.getElementById('laborBoard');
+  if(!box) return;
+  const off = (document.getElementById('lbOffset')||{}).value || '1';
+  const base = (document.getElementById('lbBase')||{}).value || '44';
+  const month = (document.getElementById('monthPick')||{}).value || '';
+  box.innerHTML = '⏳ 加载中…';
+  fetchJSONRetry('/api/finance/labor/daily?offset='+encodeURIComponent(off)+'&baseline='+encodeURIComponent(base)+(month?('&month='+encodeURIComponent(month)):'')).then(d=>{
+    if(!d || !d.ok){ box.innerHTML = '⚠️ 加载失败'; return; }
+    const rows = d.data||[];
+    if(!rows.length){ box.innerHTML='暂无数据'; return; }
+    let h = '<div style="font-size:11px;color:#888;margin-bottom:4px">转账日 + '+d.offset+' 天 = 实际备餐日；单均 &gt; '+(d.baseline*1.2).toFixed(0)+' 元标红。已记 '+d.days_recorded+' 天，有单未记 '+d.days_missing+' 天。</div>';
+    h += '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'+
+         '<th style="text-align:left;padding:3px 4px;border-bottom:1px solid var(--border)">备餐日</th>'+
+         '<th style="padding:3px 4px;border-bottom:1px solid var(--border)">单数</th>'+
+         '<th style="padding:3px 4px;border-bottom:1px solid var(--border)">人工</th>'+
+         '<th style="padding:3px 4px;border-bottom:1px solid var(--border)">单均</th>'+
+         '<th style="text-align:left;padding:3px 4px;border-bottom:1px solid var(--border)">谁</th></tr></thead><tbody>';
+    rows.forEach(r=>{
+      const c = r.over ? '#b3261e' : ((r.avg!=null && r.avg>0) ? '#2f7d32' : '#999');
+      const bg = r.over ? 'background:#fdecea' : '';
+      h += '<tr style="'+bg+'">'+
+        '<td style="padding:3px 4px;border-bottom:1px dashed #eee">'+r.date+'</td>'+
+        '<td style="text-align:center;padding:3px 4px;border-bottom:1px dashed #eee">'+r.orders+'</td>'+
+        '<td style="text-align:center;padding:3px 4px;border-bottom:1px dashed #eee">'+(r.labor>0?('¥'+r.labor):'—')+'</td>'+
+        '<td style="text-align:center;padding:3px 4px;border-bottom:1px dashed #eee;color:'+c+';font-weight:700">'+(r.avg!=null?('¥'+r.avg):'—')+'</td>'+
+        '<td style="padding:3px 4px;border-bottom:1px dashed #eee;color:#888;font-size:11px">'+((r.people||[]).join('、')||'—')+'</td></tr>';
+    });
+    h += '</tbody></table>';
+    box.innerHTML = h;
+  });
+}
+
+// ⭐ 每日人工成本看板（2026-11-29）：转账日自动归到服务日(提前备餐天数)，算单均、超标标红。
+// 只从支出台账自动识别兼职转账，不用用户另录；照常记转账即可。
+function loadLaborBoard(){
+  const box = document.getElementById('laborBoard');
+  if(!box) return;
+  const off = (document.getElementById('lbOffset')||{}).value || '1';
+  const base = (document.getElementById('lbBase')||{}).value || '44';
+  const month = (document.getElementById('monthPick')||{}).value || '';
+  box.innerHTML = '⏳ 加载中…';
+  fetchJSONRetry('/api/finance/labor/daily?offset='+encodeURIComponent(off)+'&baseline='+encodeURIComponent(base)+(month?('&month='+encodeURIComponent(month)):'')).then(d=>{
+    if(!d || !d.ok){ box.innerHTML = '⚠️ 加载失败'; return; }
+    const rows = d.data||[];
+    if(!rows.length){ box.innerHTML='暂无数据'; return; }
+    let h = '<div style="font-size:11px;color:#888;margin-bottom:4px">转账日 + '+d.offset+' 天 = 实际备餐日；单均 &gt; '+(d.baseline*1.2).toFixed(0)+' 元标红。已记 '+d.days_recorded+' 天，有单未记 '+d.days_missing+' 天。</div>';
+    h += '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'+
+         '<th style="text-align:left;padding:3px 4px;border-bottom:1px solid var(--border)">备餐日</th>'+
+         '<th style="padding:3px 4px;border-bottom:1px solid var(--border)">单数</th>'+
+         '<th style="padding:3px 4px;border-bottom:1px solid var(--border)">人工</th>'+
+         '<th style="padding:3px 4px;border-bottom:1px solid var(--border)">单均</th>'+
+         '<th style="text-align:left;padding:3px 4px;border-bottom:1px solid var(--border)">谁</th></tr></thead><tbody>';
+    rows.forEach(r=>{
+      const c = r.over ? '#b3261e' : ((r.avg!=null && r.avg>0) ? '#2f7d32' : '#999');
+      const bg = r.over ? 'background:#fdecea' : '';
+      h += '<tr style="'+bg+'">'+
+        '<td style="padding:3px 4px;border-bottom:1px dashed #eee">'+r.date+'</td>'+
+        '<td style="text-align:center;padding:3px 4px;border-bottom:1px dashed #eee">'+r.orders+'</td>'+
+        '<td style="text-align:center;padding:3px 4px;border-bottom:1px dashed #eee">'+(r.labor>0?('¥'+r.labor):'—')+'</td>'+
+        '<td style="text-align:center;padding:3px 4px;border-bottom:1px dashed #eee;color:'+c+';font-weight:700">'+(r.avg!=null?('¥'+r.avg):'—')+'</td>'+
+        '<td style="padding:3px 4px;border-bottom:1px dashed #eee;color:#888;font-size:11px">'+((r.people||[]).join('、')||'—')+'</td></tr>';
+    });
+    h += '</tbody></table>';
+    box.innerHTML = h;
+  });
+}
+
 function saveLabor(){
   const date = (document.getElementById('laborDate')||{}).value || '';
   const amount = parseFloat((document.getElementById('laborAmount')||{}).value||0) || 0;
