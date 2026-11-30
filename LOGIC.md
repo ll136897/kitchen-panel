@@ -343,6 +343,13 @@
 
 
 - **分归属人**：结算条数据源 `GET /api/finance/team-summary` 返回 `per_owner`（按 created_by 分组的 team1/team2 应付/单数/未结数），前端顶部按「归属人 × 团队」逐条显示，每人后面带「结」按钮（传 `by=归属id`）；顶部归属筛选条(finBy)继续生效。
+- ⭐⭐ **结算日期清单只列「有团队订单的日期」（2026-12-01 用户批「按自然月不合理」后定稿）**：
+  - **根因**：原 `openSettleDates()` 用 JS `new Date()` 硬造「近14个自然日」，与数据库有没有单无关——11-30、11-26~23 等一堆空日期也能选，用户得自己翻。
+  - **新口径**：后端 `GET /api/finance/settle-dates` 只返回 `orders` 里 `deleted_at IS NULL AND status!='cancelled' AND booking_date!=''` 的真实日期，`GROUP BY booking_date` 倒序，每项带 `date / n(当天单数) / unsettled(未结数)`；口径同 team-summary：`_signer_clause(by)` + `store_scope` 归属/门店隔离一起生效（切归属则日期跟着变）。
+  - 前端 `openSettleDates()` 异步拉该接口渲染 chip（`MM-DD (当天单数)`），删掉造14天的 for 循环；`toggleSettleDate` 高亮匹配改 `textContent.indexOf(d.slice(5))===0`（因按钮文本多了 `(N)`），并同步 classList `'active'`。
+  - 默认(当天/回退)/确定按钮不变；实测返回95个有单日期、无空档、倒序（2026-12-01 本地 test_client 验证）。
+  - ⚠️ 以后结算日期相关的展示/筛选，真相源一律是这个接口的「有单日期」，禁止再在前端按自然日/自然月造日期。
+
 - **自选结算日期**：`settleDates` + 「📅选天」弹层（近14天多选）；不选=默认当天、**当天没单自动回退最近有单日**（后端 `dates` 参数空时的 fallback 逻辑，返回 `fallback:true`）。`POST /api/finance/team-settle` 支持 `dates`（逗号分隔多选）+ `by`（归属），批量只翻状态不改金额。
 - **21点跨界面提醒**：注入 `templates/topbar.html`（所有页面 include），21:00 后任意页面弹「今日团队费用结算提醒」，显示**当前归属人**团队1/团队2应付+合计；**关闭弹窗 = 默认完成今日结算**（调 `POST /api/finance/team-settle/done`，把该归属人当天未结单全标已结）；每天只弹一次（localStorage `settleRemindDone=日期`），两个按钮「稍后处理」(也记已弹过) /「✅已完成结算」(顺带结清)。金额口径和结算条共用 `/api/finance/team-summary` 同一真相源。
 - **对账资产**：工作区 `团队结算费用规则-对账版.md`（给团队对齐用，含两团队分工/每单金额表/常见疑问/操作对照），与本节口径一致。

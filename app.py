@@ -5970,6 +5970,26 @@ def team_settle_done():
     return jsonify({"ok": True, "updated": cur.rowcount})
 
 
+@app.route("/api/finance/settle-dates")
+def finance_settle_dates():
+    """可选结算日期清单：只返回【真正有团队订单】的日期（倒序），供结算日期弹层选用。
+    口径与 team-summary 完全一致：有效单 + 归属(by) + 门店隔离；每个日期带单数/未结数。
+    替代原来前端硬造的"近14个自然日"——不再列出没有订单的空日期。
+    """
+    db = g.db
+    sc, sp = _signer_clause(request.args, "o")
+    stc, stp = store_scope(getattr(g, "cur_user", None), request.args.get("store"))
+    where = "o.deleted_at IS NULL AND o.status!='cancelled' " \
+            "AND o.booking_date IS NOT NULL AND o.booking_date!=''" + sc + stc
+    rows = db.execute(
+        "SELECT o.booking_date d, COUNT(*) n, "
+        "SUM(CASE WHEN o.team_settled=0 THEN 1 ELSE 0 END) un "
+        "FROM orders o WHERE " + where + " GROUP BY o.booking_date "
+        "ORDER BY o.booking_date DESC", list(sp)+list(stp)).fetchall()
+    return jsonify({"ok": True, "dates": [
+        {"date": r["d"], "n": r["n"], "unsettled": (r["un"] or 0)} for r in rows]})
+
+
 @app.route("/api/finance/team-summary")
 def finance_team_summary():
     import profit   # ⭐ 本模块无全局 profit 导入，函数内引入

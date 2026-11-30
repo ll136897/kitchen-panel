@@ -1949,7 +1949,7 @@ function loadSettleCard(){
     box.innerHTML=h||'<div class="settle-empty">所选日期没有团队单</div>';
   });
 }
-// 选结算日期：弹出一个跨界面通用的日期多选层（默认当天）
+// 选结算日期：只列【真正有订单的日期】（后端 /api/finance/settle-dates），不再造14个自然日空档。
 function openSettleDates(){
   let box=document.getElementById('settleDatePop');
   if(!box){
@@ -1957,22 +1957,28 @@ function openSettleDates(){
     box.style.cssText='position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid #ddd;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.15);z-index:9998;padding:14px;max-height:70vh;overflow:auto';
     document.body.appendChild(box);
   }
-  // 近14天可选（有单的日期优先展示，够覆盖结算场景）
-  const days=[]; const now=new Date();
-  for(let i=0;i<14;i++){ const d=new Date(now); d.setDate(now.getDate()-i); days.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')); }
-  box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天（可多选）</div>'+
-    '<div style="display:flex;gap:6px;flex-wrap:wrap">'+days.map(d=>{
-      const on=settleDates.indexOf(d)>=0;
-      return '<button class="sign-chip '+(on?'active':'')+'" style="font-size:12px;padding:5px 9px;border:1px solid #ddd;border-radius:8px;background:'+(on?'#3a2416;color:#fff':'#fff')+'" onclick="toggleSettleDate(\''+d+'\')">'+d.slice(5)+'</button>';
-    }).join('')+'</div>'+
-    '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-sm" onclick="settleDates=[];document.getElementById(\'settleDatePop\').remove();loadSettleCard()">默认(当天/回退)</button>'+
-    '<button class="btn btn-primary btn-sm" onclick="document.getElementById(\'settleDatePop\').remove();loadSettleCard()">确定</button></div>';
+  box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天（只列有单的日期，可多选）</div>'+
+    '<div style="color:#999;font-size:12px">读取有单日期…</div>';
+  const by=(typeof finBy!=='undefined' && finBy)?('&by='+encodeURIComponent(finBy)):'';
+  const q='?'+(by?by.slice(1):'');
+  fetchJSONRetry('/api/finance/settle-dates'+q).then(d=>{
+    const list=(d&&d.dates)||[];
+    const foot='<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-sm" onclick="settleDates=[];document.getElementById(\'settleDatePop\').remove();loadSettleCard()">默认(当天/回退)</button>'+
+      '<button class="btn btn-primary btn-sm" onclick="document.getElementById(\'settleDatePop\').remove();loadSettleCard()">确定</button></div>';
+    if(!list.length){ box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天</div><div style="color:#999;font-size:13px;padding:10px 0">当前范围内没有有单的日期</div>'+foot; return; }
+    box.innerHTML='<div style="font-weight:700;margin-bottom:4px">选结算哪几天（只列有单的日期，可多选）</div>'+
+      '<div style="color:#999;font-size:11px;margin-bottom:8px">共 '+list.length+' 个有单日期 · 括号里是当天单数</div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">'+list.map(x=>{
+        const day=x.date, on=settleDates.indexOf(day)>=0;
+        return '<button class="sign-chip '+(on?'active':'')+'" style="font-size:12px;padding:5px 9px;border:1px solid #ddd;border-radius:8px;background:'+(on?'#3a2416;color:#fff':'#fff')+'" onclick="toggleSettleDate(\''+day+'\')">'+day.slice(5)+' <span style="opacity:.7">('+x.n+')</span></button>';
+      }).join('')+'</div>'+foot;
+  }).catch(()=>{ box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天</div><div style="color:#c33;font-size:12px">读取失败，请重试</div>'; });
 }
 function toggleSettleDate(d){
   const i=settleDates.indexOf(d);
   if(i>=0) settleDates.splice(i,1); else settleDates.push(d);
   const pop=document.getElementById('settleDatePop');
-  if(pop){ const btn=Array.from(pop.querySelectorAll('button')).find(b=>b.textContent===d.slice(5)); if(btn){const on=settleDates.indexOf(d)>=0;btn.style.background=on?'#3a2416;color:#fff':'#fff';} }
+  if(pop){ const btn=Array.from(pop.querySelectorAll('button')).find(b=>b.textContent.indexOf(d.slice(5))===0); if(btn){const on=settleDates.indexOf(d)>=0;btn.style.background=on?'#3a2416;color:#fff':'#fff';btn.style.color=on?'#fff':'';btn.classList.toggle('active',on);} }
 }
 
 function settleTeam(team, settled, ownerId){
