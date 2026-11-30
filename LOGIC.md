@@ -306,6 +306,16 @@
 
 ## 团队标识与团队结算（2026-12-01 用户定稿）
 ### 结算模块升级（2026-12-01 晚，用户追加）
+### 结算界面重做（2026-12-01 深夜，用户评「毫无设计美感/模块化/条理」）
+
+- ⭐ **结算从「每单赚多少」标题行彻底拆出，成为独立模块卡片** `#settleCard`（放在每单赚多少卡片之前）：
+  - **收起态**=一行摘要：`💰 团队费用结算 · 待结 ¥X · 日期`，不占版面；点卡片头 `toggleSettleCard()` 展开。
+  - **展开态**分三层：①日期条（浅底区块：结算日期 chip +「📅改日期」）②归属人子卡片（每人一张：卡头=姓名·应付合计；卡内团队1红点/团队2灰点各一行）③底部口径说明。
+  - 每个团队行用 **CSS grid 两栏两行**：`grid-template-columns:minmax(0,1fr) auto`——第1行 左「团队1 搭建+配送」右金额，第2行 左状态标签(待结N笔/已结) 右结清按钮。手机上一屏完整、不裁切。
+  - 防溢出：归属人卡片单列 `minmax(0,1fr)` + 所有文字 `min-width:0/overflow:hidden/text-overflow:ellipsis`。
+  - 真相源不变：`/api/finance/team-summary`；`loadSettleCard()` 填充摘要/日期/归属人块，`renderProfitOrders` 调用它；`settleTeam`/日期弹层刷新也调它（旧 `renderTeamSettleBar` 已弃用）。
+  - ⚠️ 坑：headless Chrome 最小窗口宽 500px，测手机布局必须用**固定 390px 容器**而非 `--window-size=430`（否则截图右侧被裁误判为溢出）；实测 `card client=388 scroll=388` 无溢出。
+
 
 - **分归属人**：结算条数据源 `GET /api/finance/team-summary` 返回 `per_owner`（按 created_by 分组的 team1/team2 应付/单数/未结数），前端顶部按「归属人 × 团队」逐条显示，每人后面带「结」按钮（传 `by=归属id`）；顶部归属筛选条(finBy)继续生效。
 - **自选结算日期**：`settleDates` + 「📅选天」弹层（近14天多选）；不选=默认当天、**当天没单自动回退最近有单日**（后端 `dates` 参数空时的 fallback 逻辑，返回 `fallback:true`）。`POST /api/finance/team-settle` 支持 `dates`（逗号分隔多选）+ `by`（归属），批量只翻状态不改金额。

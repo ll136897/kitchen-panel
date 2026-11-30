@@ -7,6 +7,40 @@
 <link rel="stylesheet" href="/static/style.css">
 <style>
   .fin-card{background:#fff;border:1px solid var(--border-l);border-radius:12px;padding:16px;margin:10px 0}
+  /* ===== ⭐ 团队费用结算卡片（2026-12-01 重做：模块化/有层次） ===== */
+  .settle-head{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;user-select:none}
+  .settle-title{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-weight:800;font-size:15px;color:#3a2416}
+  .settle-ico{font-size:16px}
+  .settle-sub{font-size:12px;font-weight:600;color:#8a7364}
+  .settle-caret{font-size:13px;color:#999;transition:transform .2s}
+  .settle-caret.open{transform:rotate(180deg)}
+  .settle-body{display:none;margin-top:14px}
+  .settle-body.open{display:block}
+  .settle-datebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#faf6ef;border-radius:10px;padding:9px 11px;margin-bottom:12px;min-width:0}
+  .settle-datelbl{font-size:12px;font-weight:700;color:#7a5a44;white-space:nowrap}
+  .settle-dates{display:flex;gap:5px;flex-wrap:wrap;flex:1 1 160px;min-width:0}
+  .settle-datechip{font-size:11px;padding:3px 8px;border-radius:7px;background:#fff;border:1px solid #e6dccd;color:#6b5b4b;white-space:nowrap}
+  .settle-datechip.on{background:#3a2416;border-color:#3a2416;color:#fff;font-weight:700}
+  .settle-datebtn{font-size:11px;padding:4px 9px;border-radius:7px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;font-weight:700;cursor:pointer;white-space:nowrap}
+  .settle-note{font-size:11px;color:#999;margin:-4px 0 10px}
+  .settle-owners{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  .settle-owner{background:#fff;border:1px solid #e9e0d4;border-radius:11px;overflow:hidden;min-width:0}
+  .settle-owner-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:#f7f2ea;border-bottom:1px solid #e9e0d4;min-width:0}
+  .settle-owner-name{font-weight:800;font-size:14px;color:#3a2416;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .settle-owner-sum{font-size:13px;font-weight:800;color:#b3261e;white-space:nowrap;flex:0 0 auto}
+  .settle-owner-rows{padding:4px 12px 8px}
+  .settle-team{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;row-gap:4px;align-items:center;padding:9px 0;border-bottom:1px dashed #eee}
+  .settle-team:last-child{border-bottom:none}
+  .settle-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+  .settle-team-name{grid-column:1;grid-row:1;font-size:12px;font-weight:700;color:#5a4a3a;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .settle-team-name small{font-weight:400;color:#aaa;font-size:10px}
+  .settle-team-amt{grid-column:2;grid-row:1;font-size:15px;font-weight:800;color:#3a2416;white-space:nowrap;text-align:right}
+  .settle-team-state{grid-column:1;grid-row:2;font-size:10px;padding:2px 6px;border-radius:6px;white-space:nowrap;justify-self:start}
+  .settle-team-btn{grid-column:2;grid-row:2;font-size:11px;padding:4px 12px;border-radius:7px;border:1px solid #3a2416;background:#3a2416;color:#fff;font-weight:700;cursor:pointer;white-space:nowrap;justify-self:end}
+  .settle-foot{font-size:11px;color:#999;line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px dashed #e8e0d4}
+  .settle-empty{font-size:12px;color:#999;padding:14px;text-align:center}
+
+
   .fin-kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px}
   .fin-kpi-item{background:linear-gradient(135deg,#f9f5ed,#f3ebe0);border-radius:10px;padding:10px;text-align:center;min-width:0}
   .fin-kpi-item .lbl{font-size:11px;color:var(--muted);margin-bottom:4px}
@@ -348,6 +382,24 @@
     <div class="fin-kpi" id="kpiBox" style="margin-bottom:0"></div>
   </div>
 
+  <!-- ⭐ 2026-12-01 团队费用结算：独立模块卡片（收起=一行摘要，展开=按归属人分块） -->
+  <div class="fin-card" id="settleCard">
+    <div class="settle-head" onclick="toggleSettleCard()">
+      <div class="settle-title"><span class="settle-ico">💰</span><span>团队费用结算</span><span class="settle-sub" id="settleHeadSub">加载中…</span></div>
+      <span class="settle-caret" id="settleCaret">▾</span>
+    </div>
+    <div class="settle-body" id="settleBody">
+      <div class="settle-datebar">
+        <span class="settle-datelbl">结算日期</span>
+        <div class="settle-dates" id="settleDatesChips"></div>
+        <button class="settle-datebtn" onclick="openSettleDates()">📅 改日期</button>
+      </div>
+      <div class="settle-note" id="settleNote"></div>
+      <div class="settle-owners" id="settleOwners"></div>
+      <div class="settle-foot">应付口径：团队1 = 搭建费 + 配送费（全流程）；团队2 = 仅搭建费（配送我们另找人）。结清只翻状态、不改金额。</div>
+    </div>
+  </div>
+
   <!-- 每单利润（默认收起为缩略框，点标题展开，省版面/少翻页） -->
   <div class="fin-card">
     <div class="sec-title-click" onclick="toggleProfit()" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;cursor:pointer">
@@ -363,8 +415,6 @@
           <button class="ltab" id="dtOff" onclick="setDepMode(false)">不算</button>
           <button class="ltab" id="dtOn" onclick="setDepMode(true)">含折旧</button>
         </div>
-        <!-- ⭐ 2026-12-01 团队结算条：塞在标题行右侧，不新增行/版面；点「结清」批量标记已付 -->
-        <div id="teamSettleBar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px" onclick="event.stopPropagation()"></div>
         <div id="profitSummary" class="muted" style="font-size:12px"></div>
       </div>
     </div>
@@ -1798,35 +1848,61 @@ function gotoCostCfg(target){
   if(focusEl && focusEl.focus) setTimeout(()=>{ try{ focusEl.focus(); }catch(e){} }, 450);
 }
 
-// ⭐ 团队结算条（2026-12-01 定稿，12-01 晚升级）：按【归属人 × 团队】显示应付，可选结算哪几天。
-//   数据源 /api/finance/team-summary（和21点提醒共用同一真相源）；金额口径：团队1=搭建+配送，团队2=仅搭建。
-let settleDates = [];   // 空=默认当天(没单回退上一天)；用户选了就是那几天
-function renderTeamSettleBar(orders){
-  const box=document.getElementById('teamSettleBar'); if(!box) return;
+// ⭐ 团队费用结算卡片（2026-12-01 重做）：独立模块，收起=一行摘要，展开=按归属人分块、每块团队1/2分行。
+//   数据源 /api/finance/team-summary（和21点提醒共用）；团队1=搭建+配送，团队2=仅搭建。
+let settleDates = [];   // 空=默认当天(没单回退上一天)
+let settleOpen = false;
+let settleData = null;
+function toggleSettleCard(){
+  settleOpen = !settleOpen;
+  const b=document.getElementById('settleBody'), c=document.getElementById('settleCaret');
+  if(b) b.classList.toggle('open', settleOpen);
+  if(c) c.classList.toggle('open', settleOpen);
+}
+function loadSettleCard(){
+  const head=document.getElementById('settleHeadSub');
+  if(head) head.textContent='读取中…';
   const q = (settleDates.length ? ('dates='+encodeURIComponent(settleDates.join(','))) : '') +
             ((typeof finBy!=='undefined' && finBy) ? ('&by='+encodeURIComponent(finBy)) : '');
-  box.innerHTML='<span style="color:#888">🔵 团队结算</span><span id="settleDatesLbl" style="font-size:11px;color:#888">加载中…</span>'+
-    '<button class="btn btn-sm" style="font-size:10px;padding:1px 6px" onclick="openSettleDates()" title="选结算哪几天">📅选天</button>'+
-    '<span id="settleOwners" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"></span>';
   fetchJSONRetry('/api/finance/team-summary'+(q?('?'+q):'')).then(d=>{
     if(!d || !d.ok) return;
-    const lbl=document.getElementById('settleDatesLbl');
-    if(lbl) lbl.textContent = (d.dates||[]).map(x=>x.slice(5)).join('、')+(d.fallback?'(当天没单·回退最近有单日)':'');
-    const own=document.getElementById('settleOwners'); if(!own) return;
+    settleData=d;
+    // 日期 chip（当前选中的那几天 / 默认回退日）
+    const dc=document.getElementById('settleDatesChips');
+    if(dc) dc.innerHTML=(d.dates||[]).map(x=>'<span class="settle-datechip'+(settleDates.length?' on':'')+'">'+x.slice(5)+'</span>').join('');
+    // 摘要：待结合计
+    let wait=0;
+    Object.values(d.per_owner||{}).forEach(e=>{ ['1','2'].forEach(t=>{ const a=e[t]||{}; wait += Number(a.amt||0); }); });
+    if(head) head.textContent = (d.order_cnt?('待结 ¥'+wait.toFixed(2)+' · '+(d.dates||[]).map(x=>x.slice(5)).join('、')):'今天没有团队单');
+    const note=document.getElementById('settleNote');
+    if(note) note.textContent = d.fallback ? '当天没有单，已自动显示最近有单的那天' : ((d.dates||[]).length>1?'已合并多天':'');
+    // 归属人分块
+    const box=document.getElementById('settleOwners'); if(!box) return;
     const name=id=>{ const u=(typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(id)); return u?finShortSign(u):(String(id)==='0'?'未标注':'?'); };
     let h='';
-    const keys=Object.keys(d.per_owner||{});
-    keys.forEach(id=>{
-      const e=d.per_owner[id];
-      const a1=e['1']||{amt:0,n:0,unsettled:0}, a2=e['2']||{amt:0,n:0,unsettled:0};
-      if(!a1.n && !a2.n) return;
-      h+='<span style="white-space:nowrap">'+name(id)+'：</span>'+
-         '<span title="团队1=搭建+配送">团1 <b style="color:#c0392b">¥'+a1.amt.toFixed(2)+'</b>'+(a1.unsettled?('·'+a1.unsettled+'未结'):'·已结')+'</span>'+
-         '<button class="btn btn-sm" style="font-size:10px;padding:1px 6px" onclick="settleTeam(1,1,\''+id+'\')">结</button>'+
-         '<span title="团队2=仅搭建">团2 <b style="color:#5a6b7a">¥'+a2.amt.toFixed(2)+'</b>'+(a2.unsettled?('·'+a2.unsettled+'未结'):'·已结')+'</span>'+
-         ((a2.n)?('<button class="btn btn-sm" style="font-size:10px;padding:1px 6px" onclick="settleTeam(2,1,\''+id+'\')">结</button>'):'');
+    Object.keys(d.per_owner||{}).forEach(id=>{
+      const e=d.per_owner[id], a1=e['1']||{}, a2=e['2']||{};
+      if(!(a1.n||a2.n)) return;
+      const sum=Number(a1.amt||0)+Number(a2.amt||0);
+      const row=(t,a,label,sub)=>{
+        if(!a.n) return '';
+        const settled=!a.unsettled;
+        return '<div class="settle-team">'+
+          '<span class="settle-dot '+t+'"></span>'+
+          '<span class="settle-team-name">团队'+t+' <small>'+sub+'</small></span>'+
+          '<span class="settle-team-amt">¥'+Number(a.amt||0).toFixed(2)+'</span>'+
+          '<span class="settle-team-state '+(settled?'done':'wait')+'">'+(settled?'已结':a.unsettled+'笔待结')+'</span>'+
+          '<button class="settle-team-btn'+(settled?' undo':'')+'" onclick="settleTeam('+t+','+(settled?0:1)+',\''+id+'\')">'+(settled?'撤销':'结清')+'</button>'+
+        '</div>';
+      };
+      h+='<div class="settle-owner">'+
+         '<div class="settle-owner-head"><span class="settle-owner-name">'+name(id)+' · 应付</span><span class="settle-owner-sum">¥'+sum.toFixed(2)+'</span></div>'+
+         '<div class="settle-owner-rows">'+
+           row('1',a1,'搭建+配送','搭建+配送')+
+           row('2',a2,'仅搭建','仅搭建')+
+         '</div></div>';
     });
-    own.innerHTML=h||'<span style="color:#999">这些天没有团队单</span>';
+    box.innerHTML=h||'<div class="settle-empty">所选日期没有团队单</div>';
   });
 }
 // 选结算日期：弹出一个跨界面通用的日期多选层（默认当天）
@@ -1845,8 +1921,8 @@ function openSettleDates(){
       const on=settleDates.indexOf(d)>=0;
       return '<button class="sign-chip '+(on?'active':'')+'" style="font-size:12px;padding:5px 9px;border:1px solid #ddd;border-radius:8px;background:'+(on?'#3a2416;color:#fff':'#fff')+'" onclick="toggleSettleDate(\''+d+'\')">'+d.slice(5)+'</button>';
     }).join('')+'</div>'+
-    '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-sm" onclick="settleDates=[];document.getElementById(\'settleDatePop\').remove();renderTeamSettleBar()">默认(当天/回退)</button>'+
-    '<button class="btn btn-primary btn-sm" onclick="document.getElementById(\'settleDatePop\').remove();renderTeamSettleBar()">确定</button></div>';
+    '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-sm" onclick="settleDates=[];document.getElementById(\'settleDatePop\').remove();loadSettleCard()">默认(当天/回退)</button>'+
+    '<button class="btn btn-primary btn-sm" onclick="document.getElementById(\'settleDatePop\').remove();loadSettleCard()">确定</button></div>';
 }
 function toggleSettleDate(d){
   const i=settleDates.indexOf(d);
@@ -1865,7 +1941,7 @@ function settleTeam(team, settled, ownerId){
   if(from&&from.value) body.date_from=from.value;
   if(to&&to.value) body.date_to=to.value;
   fetch('/api/finance/team-settle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(r=>r.json()).then(d=>{ if(!d.ok) throw new Error(d.msg||'失败'); renderTeamSettleBar(); showRefreshToast(); })
+    .then(r=>r.json()).then(d=>{ if(!d.ok) throw new Error(d.msg||'失败'); loadSettleCard(); showRefreshToast(); })
     .catch(e=>alert(e.message||'网络错误'));
 }
 function toggleOrderSettle(oid, cur){
@@ -1875,7 +1951,7 @@ function toggleOrderSettle(oid, cur){
 }
 
 function renderProfitOrders(orders){
-  renderTeamSettleBar(orders);
+  loadSettleCard();
   const tb = document.querySelector('#profitTable tbody');
   const cards = document.getElementById('profitCards');
   if(!orders.length){
