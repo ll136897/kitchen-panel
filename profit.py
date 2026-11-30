@@ -108,6 +108,9 @@ DEFAULT_CONFIG = {
     #    key=人数档，value=元；3人130/4人140/6人150/8人180/10人200（向上取档，2026-11-30 用户最新定稿）。
     #    团队2不占我们装备库存；配送费=0（不配送）。旧键 team2_delivery_fees 兼容读取。
     "team2_setup_fees": {"3": 130, "4": 140, "6": 150, "8": 180, "10": 200},
+    # ⭐ 2026-11-30 用户定稿：团队2外加装备收费（只对团队2，团队1不收）：
+    #    椅子额外前2把免费、第3把起¥10/把；桌子¥20/张；天幕¥30/顶；卡式炉套¥30/套（炉+盘+罐1个）。
+    "team2_extra_gear": {"chair": 10, "table": 20, "tent": 30, "stove_set": 30, "chair_free": 2},
     # ⭐ 2026-11-29 用户定稿：半包(不搭建)=纯食材+配送，没有装备/搭建。
     #    半包单没手填配送费时按【配送距离档】自动给默认（来自15笔真实闪送/滴滴单归纳）：
     #    近场(青龙湖/江家艺苑等)15 / 市区23 / 远郊45 / 兜底23。
@@ -341,6 +344,48 @@ def _half_delivery_default(address, cfg=None):
     return float(f.get("default", 0) or 0), "default"
 
 
+def _team2_extra_gear_fee(db, oid, cfg=None):
+    """⭐ 团队2专用：搭建套餐外加装备收费（2026-11-30 用户定稿）——
+      椅子额外前2把免费、第3把起¥10/把；桌子¥20/张；天幕¥30/顶；
+      卡式炉套(炉+烤盘+气罐1个为1套)¥30/套。只算超出套餐配量的部分(extra_qty)，
+      套餐自带不收。本函数只在团队2分支调用，团队1不受影响。返回(总额,明细)。"""
+    c = cfg or DEFAULT_CONFIG
+    prices = c.get("team2_extra_gear") or DEFAULT_CONFIG["team2_extra_gear"]
+    try:
+        from calculator import calc_order_tool_needs
+        need = calc_order_tool_needs(oid) or {}
+    except Exception:
+        return 0.0, ""
+    try:
+        names = {r["id"]: r["name"] for r in db.execute("SELECT id,name FROM tools").fetchall()}
+    except Exception:
+        names = {1: "天幕", 2: "蛋卷桌", 3: "椅子", 4: "卡式炉", 5: "烤盘", 6: "燃气罐"}
+    extra = {}
+    for tid, v in need.items():
+        nm = names.get(tid)
+        ex = float((v or {}).get("extra_qty") or 0)
+        if nm and ex > 0:
+            extra[nm] = extra.get(nm, 0) + ex
+    parts, total = [], 0.0
+    ch = extra.get("椅子", 0)
+    if ch > 2:
+        fee = (ch - 2) * float(prices.get("chair", 10)); total += fee
+        parts.append("椅子多%g把(免2)×¥%g=¥%g" % (ch, prices.get("chair", 10), fee))
+    tb = extra.get("蛋卷桌", 0)
+    if tb > 0:
+        fee = tb * float(prices.get("table", 20)); total += fee
+        parts.append("桌子多%g张×¥%g=¥%g" % (tb, prices.get("table", 20), fee))
+    tw = extra.get("天幕", 0)
+    if tw > 0:
+        fee = tw * float(prices.get("tent", 30)); total += fee
+        parts.append("天幕多%g顶×¥%g=¥%g" % (tw, prices.get("tent", 30), fee))
+    stove = max(extra.get("卡式炉", 0), extra.get("烤盘", 0), extra.get("燃气罐", 0))
+    if stove > 0:
+        fee = stove * float(prices.get("stove_set", 30)); total += fee
+        parts.append("卡式炉套多%g套×¥%g=¥%g" % (stove, prices.get("stove_set", 30), fee))
+    return round(total, 2), "；".join(parts)
+
+
 def _team2_setup_fee_multi(people_total, pkgs, cfg=None):
     """团队2固定搭建费——2026-11-30 用户定稿：多人按【套餐分开收】。
     10人餐+6人餐(16人) = 200+150 = 350（不是按总人数取最高档200）。
@@ -533,8 +578,9 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
         if _t2_pkgs is None:
             _t2_pkgs = cur.execute("SELECT people, quantity FROM order_packages WHERE order_id=?", (oid,)).fetchall()
         t2_fee, t2_desc = _team2_setup_fee_multi(r["people"], _t2_pkgs, cfg)
-        outsource_amount = t2_fee
-        outsource_detail = "团队2（租赁门店）固定搭建费 ¥%g（按套餐分开收：%s）" % (t2_fee, t2_desc)
+        gear_fee, gear_desc = _team2_extra_gear_fee(db, oid, cfg)
+        outsource_amount = round(t2_fee + gear_fee, 2)
+        outsource_detail = "团队2（租赁门店）搭建费 ¥%g（按套餐分开收：%s%s）" % (outsource_amount, t2_desc, ('；外加装备+¥%g（%s）' % (gear_fee, gear_desc)) if gear_fee > 0 else '')
     elif setup == 1:
         outsource_amount = round(units * out_price, 2)
         outsource_detail = "%d单 × ¥%g（%s）" % (units, out_price, (place or {}).get("name") or "默认价")
