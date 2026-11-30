@@ -1763,6 +1763,15 @@ def order_detail(oid):
 def finance_page():
     return render_template("finance.html", cur_user=g.cur_user)
 
+@app.route("/finance/team-sheet/<int:team>")
+def finance_team_sheet_page(team):
+    """团队对账页（高频核对+截图发团队+转款）：团队1/团队2各一个独立页面。
+    team 仅允许 1/2，其它值重定向到团队1。"""
+    if team not in (1, 2):
+        return redirect("/finance/team-sheet/1")
+    return render_template("team_sheet.html", cur_user=g.cur_user, team=team)
+
+
 
 @app.route("/analytics")
 def analytics_page():
@@ -5990,6 +5999,21 @@ def finance_settle_dates():
         {"date": r["d"], "n": r["n"], "unsettled": (r["un"] or 0)} for r in rows]})
 
 
+def _team_payable_parts(db, oid, team):
+    """单笔订单的团队应付拆分（真相源唯一）：返回 (amt, outsource, fuel)。
+    团队1=搭建费(outsource)+配送费(fuel)；团队2=仅 outsource(装备+搭建费，配送另找人不算)。
+    结算汇总(/api/finance/team-summary)与团队对账页(/api/finance/team-sheet)共用此函数，口径一致。"""
+    import profit
+    p = profit.order_profit(db, oid)
+    if not p:
+        return 0.0, 0.0, 0.0
+    items = p.get("items") or []
+    outsource = next((i["amount"] for i in items if i["kind"] == "outsource"), 0.0)
+    fuel = next((i["amount"] for i in items if i["kind"] == "fuel"), 0.0)
+    amt = round(outsource + fuel, 2) if str(team) == "1" else round(outsource, 2)
+    return amt, outsource, fuel
+
+
 @app.route("/api/finance/team-summary")
 def finance_team_summary():
     import profit   # ⭐ 本模块无全局 profit 导入，函数内引入
@@ -6029,17 +6053,7 @@ def finance_team_summary():
     total = {"1": 0.0, "2": 0.0}
     per_owner = {}
     for r in rows:
-        p = profit.order_profit(db, r["id"])
-        if not p:
-            continue
-        amt = round(float((p.get("order") or {}).get("team_payable") or 0), 2)
-        # 与 period_overview 同口径：团队2配送费不算它的（order_profit 的 fuel 已按团队2但 team_payable 需重算）
-        if r["team"] == 2:
-            amt = next((i["amount"] for i in p["items"] if i["kind"] == "outsource"), 0.0)
-        else:
-            out = next((i["amount"] for i in p["items"] if i["kind"] == "outsource"), 0.0)
-            fuel = next((i["amount"] for i in p["items"] if i["kind"] == "fuel"), 0.0)
-            amt = round(out + fuel, 2)
+        amt, out_amt, fuel_amt = _team_payable_parts(db, r["id"], r["team"])
         key = str(r["created_by"] or "0")
         e = per_owner.setdefault(key, {"1": {"amt":0.0,"n":0,"unsettled":0,"items":[]}, "2": {"amt":0.0,"n":0,"unsettled":0,"items":[]}})
         t = str(r["team"]) if str(r["team"]) in ("1","2") else "1"
@@ -6047,8 +6061,6 @@ def finance_team_summary():
         if not r["settled"]: e[t]["unsettled"] += 1
         total[t] = round(total[t] + amt, 2)
         # ⭐ 逐单明细（供结算卡片展开核对 + 单笔改费）
-        out_amt = next((i["amount"] for i in p["items"] if i["kind"] == "outsource"), 0.0)
-        fuel_amt = next((i["amount"] for i in p["items"] if i["kind"] == "fuel"), 0.0)
         _pk = r["menu_name"] or ""
         e[t]["items"].append({
             "id": r["id"], "name": r["contact_name"] or "—", "date": r["booking_date"],
@@ -6058,6 +6070,61 @@ def finance_team_summary():
         })
     return jsonify({"ok": True, "dates": dates, "fallback": fallback, "total": total,
                     "per_owner": per_owner, "order_cnt": len(rows)})
+
+
+@app.route("/api/finance/team-sheet")
+def finance_team_sheet():
+    """团队对账页数据（高频：核对后截图发团队、再转款）：返回某团队跨归属人的逐单明细+合计。
+    口径与 team-summary 完全同源（共用 _team_payable_parts）。
+    参数：team=1|2；dates=逗号分隔(空=当天,没单回退最近有单日)；by/store 归属门店隔离。
+    """
+    import datetime as _dt
+    db = g.db
+    cur = db.cursor()
+    team = str(request.args.get("team") or "1")
+    if team not in ("1", "2"):
+        team = "1"
+    dates_raw = (request.args.get("dates") or "").strip()
+    fallback = False
+    if dates_raw:
+        dates = [d.strip() for d in dates_raw.split(",") if d.strip()]
+    else:
+        today = _dt.date.today().isoformat()
+        has = cur.execute("SELECT 1 FROM orders WHERE booking_date=? AND deleted_at IS NULL AND status!='cancelled' LIMIT 1", (today,)).fetchone()
+        if has:
+            dates = [today]
+        else:
+            prev = cur.execute("SELECT MAX(booking_date) d FROM orders WHERE booking_date<? AND deleted_at IS NULL AND status!='cancelled'", (today,)).fetchone()
+            dates = [prev["d"]] if prev and prev["d"] else [today]
+            fallback = True
+    sc, sp = _signer_clause(request.args, "o")
+    stc, stp = store_scope(getattr(g, "cur_user", None), request.args.get("store"))
+    marks = ",".join("?" * len(dates))
+    where = ("o.booking_date IN (%s) AND o.deleted_at IS NULL AND o.status!='cancelled' "
+             "AND COALESCE(o.delivery_team,1)=?" % marks) + sc + stc
+    rows = cur.execute(
+        "SELECT o.id, o.created_by, o.contact_name, o.booking_date, o.menu_name, "
+        "o.team_settled settled, o.setup_flag "
+        "FROM orders o WHERE " + where + " ORDER BY o.booking_date DESC, o.id DESC",
+        list(dates) + [int(team)] + list(sp) + list(stp)).fetchall()
+    items = []
+    total = unsettled = 0.0
+    n_unsettled = 0
+    for r in rows:
+        amt, outsource, fuel = _team_payable_parts(db, r["id"], team)
+        s_flag = bool(r["settled"])
+        items.append({"id": r["id"], "date": r["booking_date"],
+                      "name": r["contact_name"] or "—",
+                      "pkg": (str(r["menu_name"] or "")[:40]),
+                      "outsource": outsource, "fuel": fuel, "amt": amt,
+                      "settled": s_flag, "setup": r["setup_flag"]})
+        total = round(total + amt, 2)
+        if not s_flag:
+            unsettled = round(unsettled + amt, 2)
+            n_unsettled += 1
+    return jsonify({"ok": True, "team": team, "dates": dates, "fallback": fallback,
+                    "items": items, "n": len(items), "total": total,
+                    "unsettled": unsettled, "n_unsettled": n_unsettled})
 
 
 @app.route("/api/finance/team-settle", methods=["POST"])

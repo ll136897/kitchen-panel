@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>团队{{ team }}对账单 · 刘和牛备餐系统</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  :root{ --tone: {{ '#e74c3c' if team==1 else '#6e8090' }}; --tone-soft: {{ '#fdecea' if team==1 else '#e9eef2' }}; }
+  body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#3a2416;margin:0}
+  .wrap{max-width:760px;margin:0 auto;padding:12px}
+  /* ===== 工具条（截图/打印时隐藏） ===== */
+  .tools{background:#fff;border:1px solid var(--border-l);border-radius:12px;padding:12px;margin-bottom:12px}
+  .tools-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .tools h2{font-size:15px;margin:0;color:#3a2416}
+  .tools-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{font-size:12px;padding:7px 13px;border-radius:8px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+  .btn.primary{background:var(--tone);color:#fff;border-color:var(--tone)}
+  .datebar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
+  .datebar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
+  .dchip{font-size:11px;padding:4px 9px;border:1px solid #e0d5c6;border-radius:7px;background:#fff;color:#6b5b4b;cursor:pointer;white-space:nowrap}
+  .dchip.on{background:#3a2416;border-color:#3a2416;color:#fff;font-weight:700}
+  .datehint{font-size:11px;color:#999;margin-top:8px}
+  /* ===== 对账单主体（截图目标） ===== */
+  .sheet{background:#fff;border:1px solid var(--border-l);border-radius:14px;padding:24px 22px;box-shadow:var(--shadow-sm)}
+  .sheet-head{border-bottom:3px solid var(--tone);padding-bottom:16px;margin-bottom:6px}
+  .sheet-brand{font-size:12px;color:#a89884;letter-spacing:2px;margin-bottom:8px}
+  .sheet-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sheet-badge{display:inline-block;font-size:13px;font-weight:800;color:#fff;background:var(--tone);border-radius:8px;padding:5px 12px;white-space:nowrap}
+  .sheet-title h1{font-size:22px;margin:0;color:#3a2416}
+  .sheet-meta{font-size:13px;color:#8a7364;margin-top:10px}
+  .sheet-meta b{color:#3a2416}
+  /* 合计卡 */
+  .sumbox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 8px}
+  .sumcell{background:var(--tone-soft);border-radius:11px;padding:13px 12px;text-align:center;min-width:0}
+  .sumcell .k{font-size:11px;color:#8a7364;margin-bottom:6px}
+  .sumcell .v{font-size:20px;font-weight:800;color:var(--tone);white-space:nowrap}
+  .sumcell.main .v{font-size:26px}
+  /* 明细表 */
+  .tbl{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+  .tbl th{text-align:left;font-size:11px;color:#8a7364;font-weight:700;padding:8px 6px;border-bottom:2px solid var(--border-l);white-space:nowrap}
+  .tbl td{padding:9px 6px;border-bottom:1px solid #f2ece3;vertical-align:middle}
+  .tbl tr:last-child td{border-bottom:none}
+  .tbl .idx{color:#b9a998;width:22px}
+  .tbl .nm{min-width:0}
+  .tbl .nm b{color:#3a2416;font-size:13px}
+  .tbl .nm small{display:block;color:#a89884;font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+  .tbl .date{color:#7a6a5a;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tbl .split{color:#8a7364;font-size:11px;white-space:nowrap}
+  .tbl .amt{text-align:right;font-weight:800;color:#3a2416;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tbl .st{text-align:center;white-space:nowrap}
+  .st-flag{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:700}
+  .st-flag.wait{background:#fdecea;color:#b3261e}
+  .st-flag.done{background:#e8f5e9;color:#2e7d32}
+  .empty{text-align:center;color:#aaa;padding:36px 10px;font-size:14px}
+  /* 底部说明 */
+  .sheet-foot{margin-top:18px;padding-top:14px;border-top:1px dashed var(--border-l);font-size:11px;color:#9a8a78;line-height:1.7}
+  .sheet-foot .rule{background:var(--tone-soft);border-radius:8px;padding:10px 12px;color:#6b5b4b;font-size:12px;margin-bottom:10px}
+  .sign-row{display:flex;justify-content:space-between;gap:16px;margin-top:18px;font-size:12px;color:#8a7364}
+  .sign-row span{flex:1;border-top:1px solid #ddd;padding-top:8px}
+  @media print{
+    body{background:#fff}
+    .tools,.no-print{display:none!important}
+    .wrap{max-width:none;padding:0}
+    .sheet{border:none;box-shadow:none;padding:0}
+    @page{margin:12mm}
+  }
+  @media (max-width:480px){
+    .sheet{padding:18px 14px}
+    .sheet-title h1{font-size:19px}
+    .sumcell .v{font-size:17px}
+    .sumcell.main .v{font-size:21px}
+    .tbl{font-size:12px}
+    .tbl .nm small{max-width:110px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 工具条：截图/打印时隐藏 -->
+  <div class="tools no-print">
+    <div class="tools-top">
+      <h2>📋 团队{{ team }}对账单 <span style="font-size:11px;color:#999;font-weight:400">（核对后截图发团队，确认后转款）</span></h2>
+      <div class="tools-btns">
+        <a class="btn" href="/finance">← 返回财务</a>
+        <a class="btn" href="/finance/team-sheet/{{ 2 if team==1 else 1 }}">切换团队{{ 2 if team==1 else 1 }}</a>
+        <button class="btn primary" onclick="window.print()">🖨 打印/截图</button>
+      </div>
+    </div>
+    <div class="datebar" id="dateBar"><span class="lbl">对账日期</span><span id="dateChips" style="display:flex;gap:6px;flex-wrap:wrap"></span></div>
+    <div class="datehint">点日期切换（只列有单的日期）；可多选。不选=默认当天，当天没单自动显示最近有单日。</div>
+  </div>
+
+  <!-- 对账单主体：截图目标 -->
+  <div class="sheet" id="sheet">
+    <div class="sheet-head">
+      <div class="sheet-brand">刘和牛户外烤肉 · 团队费用对账单</div>
+      <div class="sheet-title">
+        <span class="sheet-badge">团队{{ team }}</span>
+        <h1>{{ '全流程费用对账单（搭建 + 配送）' if team==1 else '装备+搭建费用对账单' }}</h1>
+      </div>
+      <div class="sheet-meta">对账日期：<b id="mDate">—</b> · 共 <b id="mN">0</b> 单 · 出具时间 <b id="mNow">—</b></div>
+    </div>
+
+    <div class="sumbox">
+      <div class="sumcell main"><div class="k">应付合计</div><div class="v" id="sTotal">¥0.00</div></div>
+      <div class="sumcell"><div class="k">待结（未付）</div><div class="v" id="sWait">¥0.00</div></div>
+      <div class="sumcell"><div class="k">已结清</div><div class="v" id="sDone">¥0.00</div></div>
+    </div>
+
+    <table class="tbl">
+      <thead><tr>
+        <th style="width:24px">#</th>
+        <th>日期</th>
+        <th>客户 / 套餐</th>
+        <th>费用拆分</th>
+        <th style="text-align:right">应付</th>
+        <th style="text-align:center">状态</th>
+      </tr></thead>
+      <tbody id="tbody"><tr><td colspan="6" class="empty">读取中…</td></tr></tbody>
+    </table>
+
+    <div class="sheet-foot">
+      <div class="rule" id="ruleText"></div>
+      <div>说明：本单由系统按订单逐笔汇总生成，金额与财务结算同一口径。已结清=已付给该团队；待结=尚未支付。若某单金额有疑问，请核对订单后与对方确认。</div>
+      <div class="sign-row"><span>我方核对：____________</span><span>团队{{ team }}确认：____________</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const TEAM = {{ team|int }};
+const RULE = {{ ('应付口径：团队1 = 搭建费 + 配送费（全流程，含取餐、搭建、配送、回收）；配送费按距离档计。' if team==1 else '应付口径：团队2 = 装备+搭建费（自带装备并负责搭建回收；按套餐人数分档收费，外加装备另计）。配送由我们另找人，不计入团队2。')|tojson }};
+let selectedDates = [];   // 空=默认当天/回退
+let availDates = [];      // 有单日期 [{date,n}]
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function money(x){ return '¥' + Number(x||0).toFixed(2); }
+function fmtNow(){
+  const d=new Date();
+  const p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+}
+async function jget(url){
+  for(let i=0;i<4;i++){
+    try{ const r=await fetch(url,{cache:'no-store'}); if(r.ok) return await r.json(); }catch(e){}
+    await new Promise(s=>setTimeout(s,900));
+  }
+  return null;
+}
+
+// 有单日期条（只列有单的日期）
+async function loadDates(){
+  const d = await jget('/api/finance/settle-dates');
+  availDates = (d && d.dates) || [];
+  renderDateChips();
+}
+function renderDateChips(){
+  const box=document.getElementById('dateChips'); if(!box) return;
+  if(!availDates.length){ box.innerHTML='<span style="font-size:11px;color:#999">暂无有单日期</span>'; return; }
+  box.innerHTML = availDates.map(x=>{
+    const on = selectedDates.indexOf(x.date)>=0;
+    return '<button class="dchip'+(on?' on':'')+'" data-d="'+x.date+'" onclick="toggleDate(\''+x.date+'\')">'+x.date.slice(5)+' ('+x.n+')</button>';
+  }).join('');
+}
+function toggleDate(d){
+  const i=selectedDates.indexOf(d);
+  if(i>=0) selectedDates.splice(i,1); else selectedDates.push(d);
+  renderDateChips();
+  loadSheet();
+}
+
+async function loadSheet(){
+  const q = 'team='+TEAM + (selectedDates.length ? ('&dates='+encodeURIComponent(selectedDates.join(','))) : '');
+  const d = await jget('/api/finance/team-sheet?'+q);
+  if(!d || !d.ok){
+    document.getElementById('tbody').innerHTML='<tr><td colspan="6" class="empty">读取失败，请刷新重试</td></tr>';
+    return;
+  }
+  document.getElementById('mDate').textContent = (d.dates||[]).join('、') + (d.fallback?'（当天没单，显示最近有单日）':'');
+  document.getElementById('mN').textContent = d.n||0;
+  document.getElementById('mNow').textContent = fmtNow();
+  document.getElementById('sTotal').textContent = money(d.total);
+  document.getElementById('sWait').textContent = money(d.unsettled);
+  document.getElementById('sDone').textContent = money(Number(d.total||0)-Number(d.unsettled||0));
+  document.getElementById('ruleText').textContent = RULE;
+
+  const items=d.items||[];
+  if(!items.length){
+    document.getElementById('tbody').innerHTML='<tr><td colspan="6" class="empty">所选日期没有团队'+TEAM+'的订单</td></tr>';
+    return;
+  }
+  document.getElementById('tbody').innerHTML = items.map((it,i)=>{
+    const split = TEAM===2
+      ? ('装备+搭建 '+money(it.outsource))
+      : ('搭建 '+money(it.outsource)+'<br>配送 '+money(it.fuel));
+    const st = it.settled
+      ? '<span class="st-flag done">已结</span>'
+      : '<span class="st-flag wait">待结</span>';
+    return '<tr>'+
+      '<td class="idx">'+(i+1)+'</td>'+
+      '<td class="date">'+esc((it.date||'').slice(5))+'</td>'+
+      '<td class="nm"><b>'+esc(it.name||'—')+'</b><small>'+esc(it.pkg||'')+'</small></td>'+
+      '<td class="split">'+split+'</td>'+
+      '<td class="amt">'+money(it.amt)+'</td>'+
+      '<td class="st">'+st+'</td>'+
+    '</tr>';
+  }).join('');
+}
+
+loadDates();
+loadSheet();
+</script>
+</body>
+</html>
