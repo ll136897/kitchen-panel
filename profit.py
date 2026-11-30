@@ -341,6 +341,39 @@ def _half_delivery_default(address, cfg=None):
     return float(f.get("default", 0) or 0), "default"
 
 
+def _team2_setup_fee_multi(people_total, pkgs, cfg=None):
+    """团队2固定搭建费——2026-11-30 用户定稿：多人按【套餐分开收】。
+    10人餐+6人餐(16人) = 200+150 = 350（不是按总人数取最高档200）。
+    每个套餐按其人数档取价 × 份数，全部相加；无套餐明细时回退按总人数取一档。
+    返回 (总额, 档位描述)。"""
+    c = cfg or DEFAULT_CONFIG
+    fees = c.get("team2_setup_fees") or c.get("team2_delivery_fees") or DEFAULT_CONFIG["team2_setup_fees"]
+    keys = sorted(int(k) for k in fees.keys())
+    def _one(pp):
+        pp = int(pp or 0)
+        if not keys:
+            return 0.0, 0
+        grade = min((k for k in keys if k >= pp), default=max(keys))
+        return float(fees.get(str(grade), 0)), grade
+    items, total = [], 0.0
+    for pk in (pkgs or []):
+        try:
+            pp = pk.get("people") if isinstance(pk, dict) else pk["people"]
+            qq = pk.get("quantity") if isinstance(pk, dict) else pk["quantity"]
+        except Exception:
+            continue
+        qq = int(qq or 1)
+        fee, grade = _one(pp)
+        if fee <= 0:
+            continue
+        total += fee * qq
+        items.append("%d人餐%s=¥%g" % (int(pp or 0), ("×%d" % qq) if qq > 1 else "", fee * qq))
+    if not items:
+        fee, grade = _one(people_total)
+        return round(fee, 2), "%d人餐档" % grade
+    return round(total, 2), " + ".join(items)
+
+
 def _delivery_cost(o, setup, people=0, cfg=None):
     """配送费（只有真正配送才计）：
       · 团队2（租赁门店）=只搭建、不配送 → 0（固定费是搭建费，走 outsource）
@@ -496,9 +529,12 @@ def _auto_items(db, oid, cfg, setup=None, o=None, pkgs=None, dishes=None, bulk=N
     #    不占我们库存、也不付我们自己的搭建队。
     t2_mode = ((o.get("delivery_team") or 1) == 2)
     if (o.get("delivery_team") or 1) == 2:
-        t2_fee, t2_grade = _team2_setup_fee(r["people"], cfg)
+        _t2_pkgs = pkgs
+        if _t2_pkgs is None:
+            _t2_pkgs = cur.execute("SELECT people, quantity FROM order_packages WHERE order_id=?", (oid,)).fetchall()
+        t2_fee, t2_desc = _team2_setup_fee_multi(r["people"], _t2_pkgs, cfg)
         outsource_amount = t2_fee
-        outsource_detail = "团队2（租赁门店）%d人餐固定搭建费 ¥%g（自带装备并搭建，非配送费）" % (t2_grade, t2_fee)
+        outsource_detail = "团队2（租赁门店）固定搭建费 ¥%g（按套餐分开收：%s）" % (t2_fee, t2_desc)
     elif setup == 1:
         outsource_amount = round(units * out_price, 2)
         outsource_detail = "%d单 × ¥%g（%s）" % (units, out_price, (place or {}).get("name") or "默认价")
