@@ -353,7 +353,9 @@ def _team2_extra_gear_fee(db, oid, cfg=None):
     prices = c.get("team2_extra_gear") or DEFAULT_CONFIG["team2_extra_gear"]
     try:
         from calculator import calc_order_tool_needs
-        need = calc_order_tool_needs(oid) or {}
+        # ⭐ 团队2只搭建：只算搭建套餐的额外装备（混单里半包套餐不配装备，不能多收）；
+        #    与搭建装备表 app.py 的 only_setup=True 同口径，保证「备餐看到几件=收费算几件」。
+        need = calc_order_tool_needs(oid, only_setup=True) or {}
     except Exception:
         return 0.0, ""
     try:
