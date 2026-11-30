@@ -308,6 +308,14 @@
 ### 结算模块升级（2026-12-01 晚，用户追加）
 ### 结算界面重做（2026-12-01 深夜，用户评「毫无设计美感/模块化/条理」）
 ### 成本弹窗搭建费行排版（2026-12-01 深夜，用户批「第二行前面空80%」）
+### 结算逐单明细与单笔改费（2026-12-01 深夜，用户问「看不到每单出多少钱对不对、没有改单笔费用的地方」）
+
+- ⭐ **结算卡片必须能看到每单**：`/api/finance/team-summary` 的 `per_owner[t].items[]` 返回逐单（id/date/name/amt/outsource/fuel/settled/menu_name），金额和汇总同源（order_profit），团队金额口径=汇总那套。
+- **展示**：每个团队行下有「▾ 明细 N 单（看每单金额 / 改费用）」开关（默认收起，不占版面），展开后每单一行：`日期 客户名 搭建¥X[+配送¥Y] | 应付¥Z | [改]`。团队1显示搭建+配送拆分，团队2只显示搭建。
+- **单笔改费**：每单「改」按钮 = `openPf(oid)` 打开成本弹窗改搭建费/配送费；pfSave 保存后 loadAll() 会重新拉结算卡片同步金额；`settleDetailOpen[owner|team]` 记住展开状态，改完一笔刷新后明细仍展开，能接着改下一笔。
+- ⚠️ 坑：orders 表没有 `packages` 列（只有 pkgs_manual/menu_name），接口 SELECT 用 `o.menu_name`，别写 `o.packages`（500）。
+
+
 
 - ⭐ **搭建/回收外包费行改 grid 两列** `.pf-row.pf-outsource{display:grid;grid-template-columns:minmax(0,1fr) auto}`：
   第1行 左名称 / 右金额（团队2是输入框、团队1是 = ¥x），第2行 控件或团队2固定费小标题(`.gear-note`)，第3行 hint。

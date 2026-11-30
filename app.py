@@ -6002,8 +6002,9 @@ def finance_team_summary():
     marks = ",".join("?" * len(dates))
     where = "o.booking_date IN (%s) AND o.deleted_at IS NULL AND o.status!='cancelled'" % marks
     params = list(dates) + list(sp) + list(stp)
-    rows = cur.execute("SELECT o.id, o.created_by, COALESCE(o.delivery_team,1) team, o.team_settled settled, o.setup_flag "
-                       "FROM orders o WHERE " + where + sc + stc, params).fetchall()
+    rows = cur.execute("SELECT o.id, o.created_by, o.contact_name, o.booking_date, "
+                       "COALESCE(o.delivery_team,1) team, o.team_settled settled, o.setup_flag, o.menu_name "
+                       "FROM orders o WHERE " + where + sc + stc + " ORDER BY o.booking_date, o.id", params).fetchall()
     # 逐单取 team_payable（走 order_profit 真相源，保证和财务明细/弹窗一致）
     total = {"1": 0.0, "2": 0.0}
     per_owner = {}
@@ -6020,11 +6021,21 @@ def finance_team_summary():
             fuel = next((i["amount"] for i in p["items"] if i["kind"] == "fuel"), 0.0)
             amt = round(out + fuel, 2)
         key = str(r["created_by"] or "0")
-        e = per_owner.setdefault(key, {"1": {"amt":0.0,"n":0,"unsettled":0}, "2": {"amt":0.0,"n":0,"unsettled":0}})
+        e = per_owner.setdefault(key, {"1": {"amt":0.0,"n":0,"unsettled":0,"items":[]}, "2": {"amt":0.0,"n":0,"unsettled":0,"items":[]}})
         t = str(r["team"]) if str(r["team"]) in ("1","2") else "1"
         e[t]["amt"] = round(e[t]["amt"] + amt, 2); e[t]["n"] += 1
         if not r["settled"]: e[t]["unsettled"] += 1
         total[t] = round(total[t] + amt, 2)
+        # ⭐ 逐单明细（供结算卡片展开核对 + 单笔改费）
+        out_amt = next((i["amount"] for i in p["items"] if i["kind"] == "outsource"), 0.0)
+        fuel_amt = next((i["amount"] for i in p["items"] if i["kind"] == "fuel"), 0.0)
+        _pk = r["menu_name"] or ""
+        e[t]["items"].append({
+            "id": r["id"], "name": r["contact_name"] or "—", "date": r["booking_date"],
+            "amt": amt, "outsource": out_amt, "fuel": fuel_amt,
+            "settled": bool(r["settled"]), "setup": r["setup_flag"],
+            "pkg": (str(_pk)[:40] if _pk else "")
+        })
     return jsonify({"ok": True, "dates": dates, "fallback": fallback, "total": total,
                     "per_owner": per_owner, "order_cnt": len(rows)})
 
