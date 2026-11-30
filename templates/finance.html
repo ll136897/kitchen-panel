@@ -37,6 +37,14 @@
   .settle-team-amt{grid-column:2;grid-row:1;font-size:15px;font-weight:800;color:#3a2416;white-space:nowrap;text-align:right}
   .settle-team-state{grid-column:1;grid-row:2;font-size:10px;padding:2px 6px;border-radius:6px;white-space:nowrap;justify-self:start}
   .settle-team-btn{grid-column:2;grid-row:2;font-size:11px;padding:4px 12px;border-radius:7px;border:1px solid #3a2416;background:#3a2416;color:#fff;font-weight:700;cursor:pointer;white-space:nowrap;justify-self:end}
+  /* ⭐ 2026-12-01 搭建/回收外包费行：改 grid 两列，避免金额被 margin-left:auto 推到第二行留空 */
+  .pf-row.pf-outsource{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;column-gap:10px;row-gap:3px;align-items:center}
+  .pf-row.pf-outsource .nm{grid-column:1;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pf-row.pf-outsource .pf-val,
+  .pf-row.pf-outsource input[type=number]{grid-column:2;grid-row:1;margin-left:0!important;text-align:right;justify-self:end}
+  .pf-row.pf-outsource .pf-ctl{grid-column:1/-1;grid-row:2;flex-wrap:wrap}
+  .pf-row.pf-outsource .gear-note{grid-column:1/-1;grid-row:2;min-width:0}
+  .pf-row.pf-outsource .hint{grid-column:1/-1;grid-row:3}
   .settle-foot{font-size:11px;color:#999;line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px dashed #e8e0d4}
   .settle-empty{font-size:12px;color:#999;padding:14px;text-align:center}
 
@@ -2173,7 +2181,7 @@ function renderPf(p){
       //    **独立一行的小标题**：团队2固定搭建费 + 套餐费 + 加装备费，和团队1科目抬头对齐。
       //    实测：塞在中间会把「自动」标签挤到下一行、加装备那截被省略号截断——改为独占一行完整显示。
       const _t2 = !!it.t2_mode || ((_od.delivery_team||1) === 2);
-      html += `<div class="pf-row">
+      html += `<div class="pf-row pf-outsource">
         <span class="nm">🏕️ ${it.name} ${it.overridden?'<span class="pf-tag pf-warn">手改</span>':'<span class="pf-tag pf-ok">自动</span>'}</span>
         ${_t2 ? '' : `<span class="pf-ctl">
           <label style="font-size:12px;margin-right:8px;white-space:nowrap">搭建
@@ -2185,8 +2193,8 @@ function renderPf(p){
           <input type="number" step="1" id="pfQty" value="${it.qty!=null?it.qty:''}" title="单数" onchange="pfSaveOut()"> <span class="eq">单 ×</span>
           <input type="number" step="1" id="pfUp" value="${it.unit_price!=null?it.unit_price:''}" title="单价" onchange="pfSaveOut()">
         </span>`}
-        ${_t2 ? `<input type="number" step="1" value="${it.amount}" title="团队2固定搭建费（可直接改）" style="margin-left:auto;font-size:15px;font-weight:800;color:#c0392b;width:88px" onchange="pfSave('outsource',{amount:this.value})">` : `<span class="pf-val out">＝ ${fmtY(it.amount)}</span>`}
-        ${_t2 ? `<div style="flex:1 1 100%;font-size:12px;font-weight:700;color:#7a5a44;line-height:1.5;margin-top:2px">团队2固定搭建费 <span style="color:#3a2416">${kpiEsc(it.t2_desc||'按套餐分开收')}${Number(it.t2_gear)>0?(' ＋ 加装备¥'+it.t2_gear):''}</span></div>` : ''}
+        ${_t2 ? `<input type="number" step="1" value="${it.amount}" title="团队2固定搭建费（可直接改）" style="font-size:15px;font-weight:800;color:#c0392b;width:88px" onchange="pfSave('outsource',{amount:this.value})">` : `<span class="pf-val out">＝ ${fmtY(it.amount)}</span>`}
+        ${_t2 ? `<div class="gear-note" style="font-size:12px;font-weight:700;color:#7a5a44;line-height:1.5">团队2固定搭建费 <span style="color:#3a2416">${kpiEsc(it.t2_desc||'按套餐分开收')}${Number(it.t2_gear)>0?(' ＋ 加装备¥'+it.t2_gear):''}</span></div>` : ''}
         <div class="hint">${it.detail||it.hint}${it.overridden?` <button class="btn btn-sm" onclick="pfClear('outsource')" style="font-size:10px;padding:1px 6px">恢复自动</button>`:''}</div>
       </div>`;
     } else if(it.kind === 'other'){
