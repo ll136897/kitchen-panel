@@ -46,11 +46,6 @@
   .pf-row.pf-outsource .gear-note{grid-column:1/-1;grid-row:2;min-width:0}
   .pf-row.pf-outsource .hint{grid-column:1/-1;grid-row:3}
   /* ⭐ 2026-12-01 结算逐单明细：团队行下方可展开，每单可点开改费用 */
-  .settle-detail-toggle{grid-column:1/-1;font-size:11px;color:#7a5a44;cursor:pointer;user-select:none;
-    background:#faf6ef;border-radius:6px;padding:4px 7px;margin-top:2px;text-align:center}
-  .settle-detail-toggle:hover{background:#f3ebe0}
-  .settle-detail-list{grid-column:1/-1;display:none;margin-top:4px;border-top:1px dashed #e6dccd;padding-top:4px}
-  .settle-detail-list.open{display:block}
   .settle-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px dashed #f0ebe3}
   .settle-item:last-child{border-bottom:none}
   .settle-item-nm{font-size:12px;color:#3a2416;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -58,6 +53,10 @@
   .settle-item-am{font-size:12px;font-weight:800;color:#3a2416;white-space:nowrap}
   .settle-item-am small{font-weight:400;color:#999;font-size:10px}
   .settle-item-edit{font-size:10px;padding:3px 8px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;border-radius:6px;cursor:pointer;white-space:nowrap}
+  .settle-num{grid-column:2;grid-row:1;font-size:15px;font-weight:800;color:#3a2416;white-space:nowrap;text-align:right;cursor:pointer;border-bottom:1px dashed #b3261e}
+  .settle-num:hover{color:#b3261e}
+  .settle-num{grid-column:2;grid-row:1;font-size:15px;font-weight:800;color:#3a2416;white-space:nowrap;text-align:right;cursor:pointer;border-bottom:1px dashed #b3261e}
+  .settle-num:hover{color:#b3261e}
   .settle-foot{font-size:11px;color:#999;line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px dashed #e8e0d4}
   .settle-empty{font-size:12px;color:#999;padding:14px;text-align:center}
 
@@ -1874,14 +1873,27 @@ function gotoCostCfg(target){
 let settleDates = [];   // 空=默认当天(没单回退上一天)
 let settleOpen = false;
 let settleData = null;
-let settleDetailOpen = {};   // 逐单明细展开状态，刷新后恢复（改完一笔能接着改下一笔）
-// 展开/收起某团队的逐单明细
-function toggleSettleDetail(el){
-  const list=el.nextElementSibling;
-  if(!list || !list.classList.contains('settle-detail-list')) return;
-  const open=list.classList.toggle('open');
-  const key=el.getAttribute('data-key'); if(key) settleDetailOpen[key]=open;
-  el.textContent=(open?'▴ 收起明细':'▾ 明细 '+(list.children.length)+' 单（看每单金额 / 改费用）');
+// ⭐ 点结算卡片上的金额数字 → 弹窗看逐单明细（复用 kpiModal，和点KPI数字下钻同一体验）。
+//   核对是低频操作，明细不铺在主页面。
+function openSettleDetail(ownerId, team){
+  const d=settleData;
+  if(!d || !d.per_owner || !d.per_owner[ownerId]) return;
+  const a=(d.per_owner[ownerId]||{})[team]||{};
+  const items=a.items||[];
+  const uname=(typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(ownerId));
+  const who=uname?finShortSign(uname):(String(ownerId)==='0'?'未标注':'?');
+  document.getElementById('kpiTitle').textContent='团队'+team+' · '+who+' 的逐单明细';
+  document.getElementById('kpiSub').textContent=(d.dates||[]).join('、')+' · 共 '+items.length+' 单 · 合计 ¥'+Number(a.amt||0).toFixed(2);
+  document.getElementById('kpiBody').innerHTML = items.length ? items.map(it=>{
+    const split=(team==='2') ? ('搭建¥'+Number(it.outsource||0).toFixed(2)) :
+      ('搭建¥'+Number(it.outsource||0).toFixed(2)+' + 配送¥'+Number(it.fuel||0).toFixed(2));
+    return '<div class="settle-item">'+
+      '<span class="settle-item-nm">'+(it.date?it.date.slice(5)+' ':'')+escHtml(it.name||'—')+' <small>'+split+'</small></span>'+
+      '<span class="settle-item-am">¥'+Number(it.amt||0).toFixed(2)+(it.settled?' <small>已结</small>':'')+'</span>'+
+      '<button class="settle-item-edit" onclick="closeKpi();openPf('+it.id+')" title="改这单的搭建费/配送费">改</button>'+
+    '</div>';
+  }).join('') : '<div class="muted" style="padding:16px;text-align:center">没有明细</div>';
+  document.getElementById('kpiModal').style.display='flex';
 }
 function toggleSettleCard(){
   settleOpen = !settleOpen;
@@ -1917,26 +1929,14 @@ function loadSettleCard(){
       const row=(t,a,label,sub)=>{
         if(!a.n) return '';
         const settled=!a.unsettled;
-        const items=a.items||[];
-        // 逐单明细（默认收起，点「明细」展开；每单可点开成本弹窗改费用）
-        const dkey=id+'|'+t, wasOpen=!!settleDetailOpen[dkey];
-        const detail=items.length ? '<div class="settle-detail-toggle" onclick="toggleSettleDetail(this)" data-key="'+dkey+'">'+(wasOpen?'▴ 收起明细':'▾ 明细 '+items.length+' 单（看每单金额 / 改费用）')+'</div>'+
-          '<div class="settle-detail-list'+(wasOpen?' open':'')+'" data-key="'+dkey+'">'+items.map(it=>{
-            const split = (t==='2') ? ('搭建¥'+Number(it.outsource||0).toFixed(2)) :
-              ('搭建¥'+Number(it.outsource||0).toFixed(2)+' + 配送¥'+Number(it.fuel||0).toFixed(2));
-            return '<div class="settle-item">'+
-              '<span class="settle-item-nm" title="'+escHtml(it.name||'')+'">'+(it.date?it.date.slice(5)+' ':'')+escHtml(it.name||'—')+' <small>'+split+'</small></span>'+
-              '<span class="settle-item-am">¥'+Number(it.amt||0).toFixed(2)+(it.settled?' <small>已结</small>':'')+'</span>'+
-              '<button class="settle-item-edit" onclick="openPf('+it.id+')" title="打开这单成本明细，改搭建费/配送费">改</button>'+
-            '</div>';
-          }).join('')+'</div>' : '';
+        // ⭐ 2026-12-01 用户定：核对是低频操作，明细不铺在主页面——
+        //    金额/单数只是"可点的统计数字"，点一下才弹窗看逐单（复用 kpiModal，和点KPI数字下钻同一体验）。
         return '<div class="settle-team">'+
           '<span class="settle-dot '+t+'"></span>'+
           '<span class="settle-team-name">团队'+t+' <small>'+sub+'</small></span>'+
-          '<span class="settle-team-amt">¥'+Number(a.amt||0).toFixed(2)+'</span>'+
+          `<span class="settle-num" onclick="openSettleDetail('${id}','${t}')" title="点一下看这 ${a.n} 单各自的金额">¥${Number(a.amt||0).toFixed(2)}</span>`+
           '<span class="settle-team-state '+(settled?'done':'wait')+'">'+(settled?'已结':a.unsettled+'笔待结')+'</span>'+
-          '<button class="settle-team-btn'+(settled?' undo':'')+'" onclick="settleTeam('+t+','+(settled?0:1)+',\''+id+'\')">'+(settled?'撤销':'结清')+'</button>'+
-          detail+
+          `<button class="settle-team-btn${settled?' undo':''}" onclick="settleTeam(${t},${settled?0:1},'${id}')">${settled?'撤销':'结清'}</button>`+
         '</div>';
       };
       h+='<div class="settle-owner">'+
