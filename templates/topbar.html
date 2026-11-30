@@ -71,3 +71,85 @@ window.autoSync = function(fn, ms){
   });
 })();
 </script>
+
+{# ===== ⭐ 2026-12-01 团队结算 21 点提醒（跨界面，所有页面生效）=====
+   规则：当天有团队1/团队2的单 → 21:00 后任意页面弹出「归属人应付费用」提醒；
+   关掉 = 默认完成今日结算（调 /api/finance/team-settle/done 把该归属人当天未结单标已结）；
+   每天只弹一次（localStorage 记日期），关闭后不再打扰。 #}
+<div id="settleRemindPop" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,.55);z-index:10000;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fff;border-radius:14px;max-width:420px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 12px 48px rgba(0,0,0,.3)">
+    <div style="padding:16px 18px 10px;border-bottom:1px solid #eee">
+      <div style="font-size:16px;font-weight:800">💰 今日团队费用结算提醒</div>
+      <div id="settleRemindDate" style="font-size:12px;color:#999;margin-top:3px"></div>
+    </div>
+    <div id="settleRemindBody" style="padding:14px 18px;font-size:13px"></div>
+    <div style="padding:0 18px 16px;display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-sm" onclick="closeSettleRemind(false)">稍后处理</button>
+      <button class="btn btn-primary btn-sm" onclick="closeSettleRemind(true)">✅ 已完成结算</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  function todayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  var KEY='settleRemindDone';
+  window.maybeSettleRemind = function(){
+    try{
+      var h=new Date().getHours();
+      if(h < 21) return;                                   // 21点才弹
+      if(localStorage.getItem(KEY) === todayStr()) return;  // 今天已处理过
+      fetch('/api/finance/team-summary',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+        if(!d || !d.ok || !d.order_cnt) return;
+        var hasTeam = (d.total && ((d.total['1']||0)>0 || (d.total['2']||0)>0));
+        if(!hasTeam) return;
+        // 当前归属人（me）的那一份
+        var mine = null;
+        var owners = d.per_owner || {};
+        Object.keys(owners).forEach(function(id){
+          var e=owners[id];
+          if((e['1']&&e['1'].amt>0)||(e['2']&&e['2'].amt>0)){
+            if(!mine || ((e['1']&&e['1'].amt||0)+(e['2']&&e['2'].amt||0)) > ((mine['1']&&mine['1'].amt||0)+(mine['2']&&mine['2'].amt||0))) mine={id:id,e:e};
+          }
+        });
+        var body=document.getElementById('settleRemindBody');
+        var dateEl=document.getElementById('settleRemindDate');
+        if(!body) return;
+        if(dateEl) dateEl.textContent=(d.dates||[]).join('、')+' · 有单需要结算给团队';
+        if(mine){
+          var e=mine.e, a1=e['1']||{}, a2=e['2']||{};
+          body.innerHTML='<div style="background:#faf6ef;border-radius:8px;padding:10px;margin-bottom:8px">'+
+            '<div style="font-weight:700;margin-bottom:6px">你（归属）今天应付：</div>'+
+            '<div style="display:flex;justify-content:space-between;padding:3px 0"><span>🔴 团队1（搭建+配送）</span><b style="color:#c0392b">¥'+Number(a1.amt||0).toFixed(2)+'</b></div>'+
+            '<div style="display:flex;justify-content:space-between;padding:3px 0"><span>🔵 团队2（仅搭建）</span><b style="color:#5a6b7a">¥'+Number(a2.amt||0).toFixed(2)+'</b></div>'+
+            '<div style="border-top:1px dashed #ddd;margin-top:6px;padding-top:6px;display:flex;justify-content:space-between;font-weight:800"><span>合计</span><span>¥'+(Number(a1.amt||0)+Number(a2.amt||0)).toFixed(2)+'</span></div>'+
+            '</div><div style="font-size:12px;color:#888">关掉这个提醒 = 默认今天的费用已结清（只翻状态、不改账目）。</div>';
+          window._settleRemindOwner=mine.id;
+        }else{
+          body.innerHTML='<div style="color:#888">今天有团队单，但没有归属到你的费用明细，请到财务页核对。</div>';
+          window._settleRemindOwner=null;
+        }
+        var pop=document.getElementById('settleRemindPop');
+        if(pop) pop.style.display='flex';
+      });
+    }catch(e){}
+  };
+  window.closeSettleRemind = function(done){
+    var pop=document.getElementById('settleRemindPop');
+    if(pop) pop.style.display='none';
+    localStorage.setItem(KEY, todayStr());
+    if(done && window._settleRemindOwner){
+      var q=''; try{ q='?by='+encodeURIComponent(window._settleRemindOwner); }catch(e){}
+      fetch('/api/finance/team-summary'+q).then(function(r){return r.json()}).then(function(d){
+        var date=(d&&d.dates&&d.dates[0])||''; if(!date) return;
+        fetch('/api/finance/team-settle/done',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({date:date, by:window._settleRemindOwner})}).then(function(r){return r.json()})
+          .then(function(){ if(window.loadAll) window.loadAll(); });
+      }).catch(function(){});
+    }
+  };
+  // 进页面就查一次；21点后每隔 10 分钟再查（跨界面：任何页面切过来都会触发）
+  setTimeout(maybeSettleRemind, 1200);
+  setInterval(maybeSettleRemind, 600000);
+})();
+</script>
+

@@ -5948,6 +5948,87 @@ def analytics_overview():
     }})
 
 
+@app.route("/api/finance/team-settle/done", methods=["POST"])
+def team_settle_done():
+    """21点提醒「关闭即完成今日结算」：把指定日期、当前归属人、两团队未结的单全部标记已结。
+    只翻状态不动金额；权限按归属（_can_touch_order 对单笔不适用，这里用 _signer_clause 限定到自己的单）。
+    body: {date:'YYYY-MM-DD', by:'me|0|user_id'(可选，默认当前用户)}
+    """
+    data = request.get_json(force=True) or {}
+    db = g.db; cur = db.cursor()
+    date = data.get("date") or ""
+    if not date:
+        return jsonify({"ok": False, "msg": "缺少日期"}), 400
+    by = data.get("by")
+    if by is None:
+        by = "me"   # 默认只结自己归属的（提醒内容就是给这个归属人看的）
+    # 构造 by 的 SQL（_signer_clause 从 dict 取）
+    sc, sp = _signer_clause({"by": by}, "")
+    cur.execute("UPDATE orders SET team_settled=1 WHERE booking_date=? AND team_settled=0 "
+                "AND deleted_at IS NULL AND status!='cancelled'" + sc, [date] + sp)
+    db.commit()
+    return jsonify({"ok": True, "updated": cur.rowcount})
+
+
+@app.route("/api/finance/team-summary")
+def finance_team_summary():
+    import profit   # ⭐ 本模块无全局 profit 导入，函数内引入
+    """团队结算汇总（2026-12-01）：按【归属人 × 团队】给出应付金额/单数/未结数。
+    供财务页结算条（可选哪几天、分归属人）和 21 点提醒共用同一真相源。
+    参数：dates=2026-11-29,2026-11-30（多选，逗号分隔）；不传=当天，当天没单自动回退到上一个有单日。
+          by=归属筛选（me/0/user_id，空=全部）；团队金额口径同 profit.team_payable：
+          团队1=搭建费+配送费，团队2=仅搭建费。
+    """
+    import datetime as _dt
+    db = g.db
+    cur = db.cursor()
+    dates_raw = (request.args.get("dates") or "").strip()
+    fallback = False
+    if dates_raw:
+        dates = [d.strip() for d in dates_raw.split(",") if d.strip()]
+    else:
+        today = _dt.date.today().isoformat()
+        has = cur.execute("SELECT 1 FROM orders WHERE booking_date=? AND deleted_at IS NULL AND status!='cancelled' LIMIT 1", (today,)).fetchone()
+        if has:
+            dates = [today]
+        else:
+            # 当天没单 → 回退最近一个有单的日期
+            prev = cur.execute("SELECT MAX(booking_date) d FROM orders WHERE booking_date<? AND deleted_at IS NULL AND status!='cancelled'", (today,)).fetchone()
+            dates = [prev["d"]] if prev and prev["d"] else [today]
+            fallback = True
+    # 归属 + 门店隔离（clause 自带 AND 前缀）
+    sc, sp = _signer_clause(request.args, "o")
+    stc, stp = store_scope(getattr(g, "cur_user", None), request.args.get("store"))
+    marks = ",".join("?" * len(dates))
+    where = "o.booking_date IN (%s) AND o.deleted_at IS NULL AND o.status!='cancelled'" % marks
+    params = list(dates) + list(sp) + list(stp)
+    rows = cur.execute("SELECT o.id, o.created_by, COALESCE(o.delivery_team,1) team, o.team_settled settled, o.setup_flag "
+                       "FROM orders o WHERE " + where + sc + stc, params).fetchall()
+    # 逐单取 team_payable（走 order_profit 真相源，保证和财务明细/弹窗一致）
+    total = {"1": 0.0, "2": 0.0}
+    per_owner = {}
+    for r in rows:
+        p = profit.order_profit(db, r["id"])
+        if not p:
+            continue
+        amt = round(float((p.get("order") or {}).get("team_payable") or 0), 2)
+        # 与 period_overview 同口径：团队2配送费不算它的（order_profit 的 fuel 已按团队2但 team_payable 需重算）
+        if r["team"] == 2:
+            amt = next((i["amount"] for i in p["items"] if i["kind"] == "outsource"), 0.0)
+        else:
+            out = next((i["amount"] for i in p["items"] if i["kind"] == "outsource"), 0.0)
+            fuel = next((i["amount"] for i in p["items"] if i["kind"] == "fuel"), 0.0)
+            amt = round(out + fuel, 2)
+        key = str(r["created_by"] or "0")
+        e = per_owner.setdefault(key, {"1": {"amt":0.0,"n":0,"unsettled":0}, "2": {"amt":0.0,"n":0,"unsettled":0}})
+        t = str(r["team"]) if str(r["team"]) in ("1","2") else "1"
+        e[t]["amt"] = round(e[t]["amt"] + amt, 2); e[t]["n"] += 1
+        if not r["settled"]: e[t]["unsettled"] += 1
+        total[t] = round(total[t] + amt, 2)
+    return jsonify({"ok": True, "dates": dates, "fallback": fallback, "total": total,
+                    "per_owner": per_owner, "order_cnt": len(rows)})
+
+
 @app.route("/api/finance/team-settle", methods=["POST"])
 def team_settle():
     """团队费用结算（2026-12-01）：把订单标记为「已付给对应团队」。
@@ -5971,15 +6052,18 @@ def team_settle():
     team = data.get("team")
     if team not in (1, 2, "1", "2"):
         return jsonify({"ok": False, "msg": "缺少订单号或团队号"}), 400
-    # 批量：同一区间 + 归属筛选（用 _signer_clause 与财务页口径一致）+ 门店隔离
+    # 批量：可选哪几天(dates 多选) + 归属(by) + 门店隔离
     date_from, date_to = data.get("date_from"), data.get("date_to")
+    dates = [d.strip() for d in str(data.get("dates") or "").split(",") if d.strip()]
     sc, sp = _signer_clause(data, "")
     stc, stp = store_scope(getattr(g, "cur_user", None), data.get("store"))
-    # sc/stc 自带 " AND " 前缀（_signer_clause/store_scope 约定），直接接在基础条件后，不能再 join
     where = "COALESCE(delivery_team,1)=? AND deleted_at IS NULL AND status!='cancelled'"
     params = [int(team)]
-    if date_from: where += " AND booking_date>=?"; params.append(date_from)
-    if date_to: where += " AND booking_date<=?"; params.append(date_to)
+    if dates:
+        where += " AND booking_date IN (%s)" % ",".join("?"*len(dates)); params.extend(dates)
+    else:
+        if date_from: where += " AND booking_date>=?"; params.append(date_from)
+        if date_to: where += " AND booking_date<=?"; params.append(date_to)
     where += sc + stc; params.extend(sp); params.extend(stp)
     cur.execute("UPDATE orders SET team_settled=? WHERE " + where, [settled] + params)
     db.commit()

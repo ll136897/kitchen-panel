@@ -305,15 +305,14 @@
 - **判定只认订单注明**：原文/备注明确写搭建/不搭建 → 直接判；**完全没注明**才用金额兜底（≥正价=全包、=正价−100=半包、中间看备注租赁词）——现有 `app._guess_setup_and_fee` 已符合，不改代码。
 
 ## 团队标识与团队结算（2026-12-01 用户定稿）
+### 结算模块升级（2026-12-01 晚，用户追加）
 
-- ⭐ **订单明细团队标识（不增加版面）**：订单详情页 `order_detail.html` 的信息格里，**「👤 归属」格的值后面**拼一个团队徽标——团队1红底.t1 / 团队2莫兰迪蓝灰底.t2（`.team-tag`），和简略表同色系。**不新增格子、不新增行**，符合"加维度不加版面"铁律。
-- ⭐ **团队结算（放财务版面，不放简略表）**：用户平时用简略表最多，但费用结算属财务 → 结算入口只在财务页「每单赚多少」卡片，简略表不动。
-  - **应付金额口径**（唯一真相源 `profit.period_overview` 每单 `team_payable`）：**团队1 = 搭建费(outsource) + 配送费(fuel)**（全流程自己送）；**团队2 = 只有搭建费(outsource)**（配送由我们另找人付，不算它）。手改成本项后自动跟着变（读 `by_kind`）。
-  - **数据库**：`orders.team_settled INTEGER DEFAULT 0`（0未结/1已结），models.py 含老库迁移。
-  - **展示（最小版面）**：卡片标题行右侧一条紧凑结算条（复用 profitSummary 那一排，不新增行）：`🔵团队结算 团队1 ¥X（N单·M未结）[结清] 团队2 ¥Y（N单·M未结）[结清]`；列表客户名后塞单笔结算徽标（未结红/已结绿，点一下切换，不增列）。
-  - **接口** `POST /api/finance/team-settle`：单笔 `{oid,settled}` / 批量 `{team,settled,date_from,date_to}`（带归属+门店隔离）；改只认归属（_can_touch_order），别人改→404。只翻状态不动金额。
-  - ⚠️ 坑：`_signer_clause`/`store_scope` 返回的 clause **自带 " AND " 前缀**，拼 WHERE 时直接追加，不能再套 `" AND ".join()`（否则 `AND AND` 语法错→500）。
-  - 验证：批量结清团队2 11-29 的 5 单 updated=5、撤销回0；单笔 487 切换正常；财务/订单/备餐全 smoke 200；headless 390px 截图确认无换行溢出。
+- **分归属人**：结算条数据源 `GET /api/finance/team-summary` 返回 `per_owner`（按 created_by 分组的 team1/team2 应付/单数/未结数），前端顶部按「归属人 × 团队」逐条显示，每人后面带「结」按钮（传 `by=归属id`）；顶部归属筛选条(finBy)继续生效。
+- **自选结算日期**：`settleDates` + 「📅选天」弹层（近14天多选）；不选=默认当天、**当天没单自动回退最近有单日**（后端 `dates` 参数空时的 fallback 逻辑，返回 `fallback:true`）。`POST /api/finance/team-settle` 支持 `dates`（逗号分隔多选）+ `by`（归属），批量只翻状态不改金额。
+- **21点跨界面提醒**：注入 `templates/topbar.html`（所有页面 include），21:00 后任意页面弹「今日团队费用结算提醒」，显示**当前归属人**团队1/团队2应付+合计；**关闭弹窗 = 默认完成今日结算**（调 `POST /api/finance/team-settle/done`，把该归属人当天未结单全标已结）；每天只弹一次（localStorage `settleRemindDone=日期`），两个按钮「稍后处理」(也记已弹过) /「✅已完成结算」(顺带结清)。金额口径和结算条共用 `/api/finance/team-summary` 同一真相源。
+- **对账资产**：工作区 `团队结算费用规则-对账版.md`（给团队对齐用，含两团队分工/每单金额表/常见疑问/操作对照），与本节口径一致。
+- ⚠️ 坑：①`app.py` 无全局 `profit` 导入，新增函数里要 `import profit`；②topbar 脚本必须用原生 `fetch`（其它页面没有 finance.html 的 `fetchJSONRetry`）；③sandbox 重跑导致 topbar/API/函数多次重复插入，每次改完 `grep -c` 确认份数、用标记定位删重复尾段。
+
 
 ## 全局成本规则总表（2026-11-29 用户完整业务模型定稿 · 唯一真相源）
 
