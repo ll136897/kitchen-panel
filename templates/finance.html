@@ -70,8 +70,20 @@
   .settle-item-edit{font-size:10px;padding:3px 8px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;border-radius:6px;cursor:pointer;white-space:nowrap}
   .settle-num{grid-column:2;grid-row:1;font-size:15px;font-weight:800;color:#3a2416;white-space:nowrap;text-align:right;cursor:pointer;border-bottom:1px dashed #b3261e}
   .settle-num:hover{color:#b3261e}
-  .settle-num{grid-column:2;grid-row:1;font-size:15px;font-weight:800;color:#3a2416;white-space:nowrap;text-align:right;cursor:pointer;border-bottom:1px dashed #b3261e}
-  .settle-num:hover{color:#b3261e}
+  .settle-team-state.st-clickable{cursor:pointer;border-bottom:1px dashed #b3261e}
+  .cust-lnk{cursor:pointer;border-bottom:1px dashed #b9a998;color:#3a2416}
+  .cust-lnk:hover{color:#b3261e}
+  /* 应付页点客户名弹原始录入（口径同简略表） */
+  .rawfin-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10001}
+  .rawfin-mask.on{display:block}
+  .rawfin-sheet{display:none;position:fixed;left:0;right:0;bottom:0;max-height:82vh;background:#fff;border-radius:16px 16px 0 0;z-index:10002;flex-direction:column;box-shadow:0 -8px 30px rgba(0,0,0,.2)}
+  .rawfin-sheet.on{display:flex}
+  .rawfin-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--border-l)}
+  .rawfin-head .t{font-weight:800;font-size:15px;color:#3a2416;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rawfin-head .x{background:#f5efe6;border:none;border-radius:7px;width:30px;height:30px;font-size:15px;font-weight:800;color:#7a5a44;cursor:pointer;flex:0 0 auto}
+  .rawfin-body{overflow:auto;padding:14px 16px 24px;-webkit-overflow-scrolling:touch}
+  .rawfin-pre{white-space:pre-wrap;word-break:break-all;background:#faf5ed;color:#3a2c20;border-radius:8px;padding:10px 12px;margin:0;font-family:inherit;font-size:13px;line-height:1.6}
+  .rawfin-chg{background:#fff7e6;border:1px solid #ffd591;color:#a85b0b;border-radius:6px;padding:5px 8px;margin:0 0 8px;font-size:12px;line-height:1.45}
   .settle-foot{font-size:11px;color:#999;line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px dashed #e8e0d4}
   .settle-empty{font-size:12px;color:#999;padding:14px;text-align:center}
 
@@ -833,6 +845,13 @@
     <div class="sh-head"><b id="sheetModalTitle">团队对账单</b><button class="sh-x" onclick="closeTeamSheet()" title="关闭">✖</button></div>
     <iframe id="sheetFrame" src="" title="团队对账单"></iframe>
   </div>
+</div>
+
+<!-- 应付页点客户名弹出的原始录入 -->
+<div class="rawfin-mask" id="rawfinMask" onclick="closeRawFromSettle()"></div>
+<div class="rawfin-sheet" id="rawfinSheet" role="dialog" aria-modal="true">
+  <div class="rawfin-head"><div class="t" id="rawfinTitle">原始录入</div><button class="x" onclick="closeRawFromSettle()" aria-label="关闭">✕</button></div>
+  <div class="rawfin-body" id="rawfinBody"></div>
 </div>
 
 <script>
@@ -1926,19 +1945,47 @@ function openSettleDetail(ownerId, team){
   const items=a.items||[];
   const uname=(typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(ownerId));
   const who=uname?finShortSign(uname):(String(ownerId)==='0'?'未标注':'?');
+  const units=items.reduce((x,it)=>x+(Number(it.units)||0),0);
+  const waitAmt=items.filter(it=>!it.settled).reduce((x,it)=>x+Number(it.amt||0),0);
   document.getElementById('kpiTitle').textContent='团队'+team+' · '+who+' 的逐单明细';
-  document.getElementById('kpiSub').textContent=(d.dates||[]).join('、')+' · 共 '+items.length+' 单 · 合计 ¥'+Number(a.amt||0).toFixed(2);
+  document.getElementById('kpiSub').innerHTML='<b style="color:#b3261e">统计：'+items.length+' 单 · 共 '+units+' 份 · 应付 ¥'+Number(a.amt||0).toFixed(2)+' · 待结 ¥'+waitAmt.toFixed(2)+'</b><br>'+(d.dates||[]).join('、');
   document.getElementById('kpiBody').innerHTML = items.length ? items.map(it=>{
     const split=(team==='2') ? ('装备+搭建¥'+Number(it.outsource||0).toFixed(2)) :
-      ('搭建¥'+Number(it.outsource||0).toFixed(2)+' + 配送¥'+Number(it.fuel||0).toFixed(2));
+      ('搭建配送¥'+Number(it.amt||0).toFixed(2));
+    const addr=(it.addr?(' · '+escHtml(it.addr)):'');
     return '<div class="settle-item">'+
-      '<span class="settle-item-nm">'+(it.date?it.date.slice(5)+' ':'')+escHtml(it.name||'—')+' <small>'+split+'</small></span>'+
+      '<span class="settle-item-nm">'+(it.date?it.date.slice(5)+' ':'')+
+        '<span class="cust-lnk" onclick="openRawFromSettle('+it.id+')" title="点一下看原始录入">'+escHtml(it.name||'—')+'</span>'+
+        ' <small>'+(Number(it.units)||0)+'份 · '+split+addr+'</small></span>'+
       '<span class="settle-item-am">¥'+Number(it.amt||0).toFixed(2)+(it.settled?' <small>已结</small>':'')+'</span>'+
       '<button class="settle-item-edit" onclick="closeKpi();openPf('+it.id+')" title="改这单的搭建费/配送费">改</button>'+
     '</div>';
   }).join('') : '<div class="muted" style="padding:16px;text-align:center">没有明细</div>';
   document.getElementById('kpiModal').style.display='flex';
 }
+
+// 应付页点客户名 → 弹原始录入（数据来自 team-summary 的 raw/raw_changes）
+function openRawFromSettle(oid){
+  let it=null;
+  Object.values((settleData&&settleData.per_owner)||{}).forEach(e=>{
+    ['1','2'].forEach(t=>{ (e[t]&&e[t].items||[]).forEach(x=>{ if(x.id===oid) it=x; }); });
+  });
+  if(!it) return;
+  document.getElementById('rawfinTitle').textContent='📄 原始录入 · '+(it.name||'—');
+  const chg=it.raw_changes||[];
+  const chgTxt=chg.map(c=>escHtml(c.label)+'「'+escHtml(c.from)+'」→「'+escHtml(c.to)+'」').join('；');
+  const chgHtml=chgTxt?'<div class="rawfin-chg">✏️ 原单后来改过：'+chgTxt+'</div>':'';
+  document.getElementById('rawfinBody').innerHTML=it.raw
+    ? chgHtml+'<pre class="rawfin-pre">'+escHtml(it.raw)+'</pre>'
+    : chgHtml+'<div class="muted" style="padding:16px;text-align:center">这单没有原始录入信息</div>';
+  document.getElementById('rawfinMask').classList.add('on');
+  document.getElementById('rawfinSheet').classList.add('on');
+}
+function closeRawFromSettle(){
+  document.getElementById('rawfinMask').classList.remove('on');
+  document.getElementById('rawfinSheet').classList.remove('on');
+}
+
 function toggleSettleCard(){
   settleOpen = !settleOpen;
   const b=document.getElementById('settleBody'), c=document.getElementById('settleCaret');
@@ -1979,7 +2026,7 @@ function loadSettleCard(){
           '<span class="settle-dot '+t+'"></span>'+
           '<span class="settle-team-name">团队'+t+' <small>'+sub+'</small></span>'+
           `<span class="settle-num" onclick="openSettleDetail('${id}','${t}')" title="点一下看这 ${a.n} 单各自的金额">¥${Number(a.amt||0).toFixed(2)}</span>`+
-          '<span class="settle-team-state '+(settled?'done':'wait')+'">'+(settled?'已结':a.unsettled+'笔待结')+'</span>'+
+          '<span class="settle-team-state '+(settled?'done':'wait')+(settled?'':' st-clickable')+'"'+(settled?'':' onclick="openSettleDetail(\''+id+'\',\''+t+'\')" title="点一下看这 '+a.unsettled+' 笔待结明细"')+'>'+(settled?'已结':a.unsettled+'笔待结')+'</span>'+
           `<button class="settle-team-btn${settled?' undo':''}" onclick="settleTeam(${t},${settled?0:1},'${id}')">${settled?'撤销':'结清'}</button>`+
         '</div>';
       };

@@ -349,6 +349,14 @@
   - **数据真相源单一**：`GET /api/finance/team-sheet?team=1|2&dates=` 返回该团队跨归属人逐单（date/name/pkg/outsource/fuel/amt/settled）+ total/unsettled/n_unsettled；**与 team-summary 共用 `_team_payable_parts()` 一个函数算单笔**，实测团队2同日两接口应付均¥740完全一致，杜绝各算各的。
   - 只列有单日期（复用 settle-dates）、默认当天/回退最近有单日；`@media print` 隐藏工具条只留对账单主体，打印/截图干净；底部签字栏+口径说明方便对方确认。
   - ⭐⭐ **入口=弹层不跳页（2026-12-01 用户再纠正「截图页面不能放主页面、要弹出来，主页面版面不能被订单撑大」）**：财务页结算卡片头部两个入口按钮（📋团队1/团队2对账单）调 `openTeamSheet(team)` → 全屏覆盖层 `#sheetModal` 内嵌 iframe 加载 `/finance/team-sheet/<team>?embed=1`；关闭 `closeTeamSheet()` 清空 iframe src。**独立页网址仍在**（可直接访问/收藏），但财务页主页面版面一丝不变。`embed=1` 时 team_sheet.html 加 body.embedded 隐藏「返回财务」键（弹层自带关闭键）。
+  - ⭐⭐ **对账明细展示口径（2026-12-01 用户定稿，对账单+应付页两处都要）**：
+    - **日期条**：一排横向滑动（date-scroll, white-space:nowrap + overflow-x:auto），最近在最前，不再 wrap 成多行。
+    - **归属筛选**：切换团队旁加归属徽标，**复用简略表机制**（.obd 点一下只看这人、再点看全部 + 全部按钮）；数据源 team-sheet 返回的 owners，本地按 item.owner 过滤（不重查后端）。换日期后筛选复位。
+    - **团队1搭建配送一体**：费用只写一行「搭建配送 ¥amt」（amt=outsource+fuel），不再单列全是0的配送费；团队2仍「装备+搭建 ¥outsource」。
+    - **两关键要素必显**：①「几单」= units（outsource.qty，套餐份数口径，与切配/搭建同口径，公共函数 _team_payable_parts 第4返回值）；②地址=orders.address。对账单有独立列，应付页明细每单 small 里带。
+    - **点客户名弹原单**：两处都做。数据来自接口的 raw(own_raw_block 切本单段)+raw_changes(calc_raw_changes 标改动)，口径同简略表 showRaw；对账页 raw-mask/raw-sheet，应付页 rawfin-mask/rawfin-sheet。
+    - **应付页可点区**：金额(settle-num)+「N笔待结」文字(st-clickable)都是入口，都调 openSettleDetail；弹窗副标题带**统计总数**（单数/共几份/应付/待结），不再只显示合计。
+  - ⚠️ 坑：改 CSS 定位别用含关键词的行做锚点（st-clickable 同时在 CSS 和 JS 里，曾把 CSS 行覆盖成 JS）；用行号上下文精确区分。
   - ⚠️ 坑：弹层 HTML 必须放在 kpiModal **完整闭合之后**（曾误插进 kpi-sheet-head 内，父级 display:none 导致弹层永远不显示）——用 div 配对数校验（kpiModal段 div开==div闭）。重建多行区块时每行必须带换行符，否则整段挤成一行。
   - ⚠️ 坑：app.py 无全局 profit 导入，公共函数 `_team_payable_parts` 内 `import profit`；team 参数非法(3)重定向到1。
 

@@ -6000,18 +6000,21 @@ def finance_settle_dates():
 
 
 def _team_payable_parts(db, oid, team):
-    """单笔订单的团队应付拆分（真相源唯一）：返回 (amt, outsource, fuel)。
+    """单笔订单的团队应付拆分（真相源唯一）：返回 (amt, outsource, fuel, units)。
     团队1=搭建费(outsource)+配送费(fuel)；团队2=仅 outsource(装备+搭建费，配送另找人不算)。
+    units=订单算几单（outsource.qty，全站统一口径：套餐份数/>10人拆单）。
     结算汇总(/api/finance/team-summary)与团队对账页(/api/finance/team-sheet)共用此函数，口径一致。"""
     import profit
     p = profit.order_profit(db, oid)
     if not p:
-        return 0.0, 0.0, 0.0
+        return 0.0, 0.0, 0.0, 0
     items = p.get("items") or []
-    outsource = next((i["amount"] for i in items if i["kind"] == "outsource"), 0.0)
+    out_it = next((i for i in items if i["kind"] == "outsource"), {})
+    outsource = out_it.get("amount", 0.0) or 0.0
     fuel = next((i["amount"] for i in items if i["kind"] == "fuel"), 0.0)
     amt = round(outsource + fuel, 2) if str(team) == "1" else round(outsource, 2)
-    return amt, outsource, fuel
+    units = int(out_it.get("qty") or 0) or 1
+    return amt, outsource, fuel, units
 
 
 @app.route("/api/finance/team-summary")
@@ -6046,14 +6049,15 @@ def finance_team_summary():
     marks = ",".join("?" * len(dates))
     where = "o.booking_date IN (%s) AND o.deleted_at IS NULL AND o.status!='cancelled'" % marks
     params = list(dates) + list(sp) + list(stp)
-    rows = cur.execute("SELECT o.id, o.created_by, o.contact_name, o.booking_date, "
+    rows = cur.execute("SELECT o.id, o.created_by, o.created_by_name, o.contact_name, o.contact_phone, "
+                       "o.booking_date, o.address, o.raw_text, o.amount, "
                        "COALESCE(o.delivery_team,1) team, o.team_settled settled, o.setup_flag, o.menu_name "
                        "FROM orders o WHERE " + where + sc + stc + " ORDER BY o.booking_date, o.id", params).fetchall()
     # 逐单取 team_payable（走 order_profit 真相源，保证和财务明细/弹窗一致）
     total = {"1": 0.0, "2": 0.0}
     per_owner = {}
     for r in rows:
-        amt, out_amt, fuel_amt = _team_payable_parts(db, r["id"], r["team"])
+        amt, out_amt, fuel_amt, units = _team_payable_parts(db, r["id"], r["team"])
         key = str(r["created_by"] or "0")
         e = per_owner.setdefault(key, {"1": {"amt":0.0,"n":0,"unsettled":0,"items":[]}, "2": {"amt":0.0,"n":0,"unsettled":0,"items":[]}})
         t = str(r["team"]) if str(r["team"]) in ("1","2") else "1"
@@ -6062,9 +6066,23 @@ def finance_team_summary():
         total[t] = round(total[t] + amt, 2)
         # ⭐ 逐单明细（供结算卡片展开核对 + 单笔改费）
         _pk = r["menu_name"] or ""
+        _od = dict(r)
+        try:
+            from parser import own_raw_block as _orb
+            _raw = _orb(r["raw_text"], r["contact_name"], r["contact_phone"], r["amount"], r["address"])
+        except Exception:
+            _raw = r["raw_text"] or ""
+        try:
+            from calculator import calc_raw_changes as _crc
+            _chg = _crc(_od)
+        except Exception:
+            _chg = []
         e[t]["items"].append({
             "id": r["id"], "name": r["contact_name"] or "—", "date": r["booking_date"],
-            "amt": amt, "outsource": out_amt, "fuel": fuel_amt,
+            "amt": amt, "outsource": out_amt, "fuel": fuel_amt, "units": units,
+            "addr": r["address"] or "", "owner": str(r["created_by"] or "0"),
+            "owner_name": r["created_by_name"] or "",
+            "raw": _raw, "raw_changes": _chg,
             "settled": bool(r["settled"]), "setup": r["setup_flag"],
             "pkg": (str(_pk)[:40] if _pk else "")
         })
@@ -6103,20 +6121,39 @@ def finance_team_sheet():
     where = ("o.booking_date IN (%s) AND o.deleted_at IS NULL AND o.status!='cancelled' "
              "AND COALESCE(o.delivery_team,1)=?" % marks) + sc + stc
     rows = cur.execute(
-        "SELECT o.id, o.created_by, o.contact_name, o.booking_date, o.menu_name, "
+        "SELECT o.id, o.created_by, o.created_by_name, o.contact_name, o.contact_phone, "
+        "o.booking_date, o.address, o.raw_text, o.amount, o.menu_name, "
         "o.team_settled settled, o.setup_flag "
         "FROM orders o WHERE " + where + " ORDER BY o.booking_date DESC, o.id DESC",
         list(dates) + [int(team)] + list(sp) + list(stp)).fetchall()
     items = []
     total = unsettled = 0.0
     n_unsettled = 0
+    owners = {}
     for r in rows:
-        amt, outsource, fuel = _team_payable_parts(db, r["id"], team)
+        amt, outsource, fuel, units = _team_payable_parts(db, r["id"], team)
         s_flag = bool(r["settled"])
+        _od = dict(r)
+        try:
+            from parser import own_raw_block as _orb
+            _raw = _orb(r["raw_text"], r["contact_name"], r["contact_phone"], r["amount"], r["address"])
+        except Exception:
+            _raw = r["raw_text"] or ""
+        try:
+            from calculator import calc_raw_changes as _crc
+            _chg = _crc(_od)
+        except Exception:
+            _chg = []
+        oid_key = str(r["created_by"] or "0")
+        owners.setdefault(oid_key, {"name": r["created_by_name"] or "未标注", "n": 0})
+        owners[oid_key]["n"] += 1
         items.append({"id": r["id"], "date": r["booking_date"],
                       "name": r["contact_name"] or "—",
                       "pkg": (str(r["menu_name"] or "")[:40]),
-                      "outsource": outsource, "fuel": fuel, "amt": amt,
+                      "outsource": outsource, "fuel": fuel, "amt": amt, "units": units,
+                      "addr": r["address"] or "", "owner": oid_key,
+                      "owner_name": r["created_by_name"] or "",
+                      "raw": _raw, "raw_changes": _chg,
                       "settled": s_flag, "setup": r["setup_flag"]})
         total = round(total + amt, 2)
         if not s_flag:
@@ -6124,7 +6161,8 @@ def finance_team_sheet():
             n_unsettled += 1
     return jsonify({"ok": True, "team": team, "dates": dates, "fallback": fallback,
                     "items": items, "n": len(items), "total": total,
-                    "unsettled": unsettled, "n_unsettled": n_unsettled})
+                    "unsettled": unsettled, "n_unsettled": n_unsettled,
+                    "owners": owners})
 
 
 @app.route("/api/finance/team-settle", methods=["POST"])

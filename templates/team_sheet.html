@@ -13,12 +13,21 @@
   .tools{background:#fff;border:1px solid var(--border-l);border-radius:12px;padding:12px;margin-bottom:12px}
   .tools-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
   .tools h2{font-size:15px;margin:0;color:#3a2416}
-  .tools-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .tools-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .btn{font-size:12px;padding:7px 13px;border-radius:8px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
   .btn.primary{background:var(--tone);color:#fff;border-color:var(--tone)}
-  .datebar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
-  .datebar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
-  .dchip{font-size:11px;padding:4px 9px;border:1px solid #e0d5c6;border-radius:7px;background:#fff;color:#6b5b4b;cursor:pointer;white-space:nowrap}
+  /* 归属徽标=筛选开关（简略表机制：点一下只看这人、再点看全部） */
+  .obd{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;margin-left:0}
+  .obd.on{background:#2b3a4a;color:#fff;border-radius:6px;padding:2px 6px;box-shadow:0 0 0 1px #2b3a4a}
+  .obd.on .obd-dot{background:#fff}
+  .obd:active{transform:scale(.94)}
+  .owner-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
+  .owner-bar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
+  /* 日期：一排横向滑动，最近在最前 */
+  .datebar{display:flex;gap:6px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
+  .datebar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px;flex:0 0 auto}
+  .date-scroll{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-width:0;padding-bottom:4px}
+  .dchip{font-size:11px;padding:4px 9px;border:1px solid #e0d5c6;border-radius:7px;background:#fff;color:#6b5b4b;cursor:pointer;white-space:nowrap;flex:0 0 auto}
   .dchip.on{background:#3a2416;border-color:#3a2416;color:#fff;font-weight:700}
   .datehint{font-size:11px;color:#999;margin-top:8px}
   /* ===== 对账单主体（截图目标） ===== */
@@ -38,14 +47,16 @@
   .sumcell.main .v{font-size:26px}
   /* 明细表 */
   .tbl{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
-  .tbl th{text-align:left;font-size:11px;color:#8a7364;font-weight:700;padding:8px 6px;border-bottom:2px solid var(--border-l);white-space:nowrap}
-  .tbl td{padding:9px 6px;border-bottom:1px solid #f2ece3;vertical-align:middle}
+  .tbl th{text-align:left;font-size:11px;color:#8a7364;font-weight:700;padding:8px 5px;border-bottom:2px solid var(--border-l);white-space:nowrap}
+  .tbl td{padding:9px 5px;border-bottom:1px solid #f2ece3;vertical-align:middle}
   .tbl tr:last-child td{border-bottom:none}
-  .tbl .idx{color:#b9a998;width:22px}
+  .tbl .idx{color:#b9a998;width:20px}
   .tbl .nm{min-width:0}
-  .tbl .nm b{color:#3a2416;font-size:13px}
-  .tbl .nm small{display:block;color:#a89884;font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+  .tbl .nm .cust{color:#3a2416;font-size:13px;font-weight:700;cursor:pointer;border-bottom:1px dashed #b9a998}
+  .tbl .nm .cust:hover{color:var(--tone)}
+  .tbl .nm small{display:block;color:#a89884;font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
   .tbl .date{color:#7a6a5a;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tbl .units{text-align:center;white-space:nowrap;font-weight:700;color:#7a5a44}
   .tbl .split{color:#8a7364;font-size:11px;white-space:nowrap}
   .tbl .amt{text-align:right;font-weight:800;color:#3a2416;white-space:nowrap;font-variant-numeric:tabular-nums}
   .tbl .st{text-align:center;white-space:nowrap}
@@ -58,12 +69,24 @@
   .sheet-foot .rule{background:var(--tone-soft);border-radius:8px;padding:10px 12px;color:#6b5b4b;font-size:12px;margin-bottom:10px}
   .sign-row{display:flex;justify-content:space-between;gap:16px;margin-top:18px;font-size:12px;color:#8a7364}
   .sign-row span{flex:1;border-top:1px solid #ddd;padding-top:8px}
+  /* 原单弹层（点客户名弹出） */
+  .raw-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10001}
+  .raw-mask.on{display:block}
+  .raw-sheet{display:none;position:fixed;left:0;right:0;bottom:0;max-height:82vh;background:#fff;border-radius:16px 16px 0 0;z-index:10002;flex-direction:column;box-shadow:0 -8px 30px rgba(0,0,0,.2)}
+  .raw-sheet.on{display:flex}
+  .raw-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--border-l)}
+  .raw-head .t{font-weight:800;font-size:15px;color:#3a2416;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .raw-head .x{background:#f5efe6;border:none;border-radius:7px;width:30px;height:30px;font-size:15px;font-weight:800;color:#7a5a44;cursor:pointer;flex:0 0 auto}
+  .raw-body{overflow:auto;padding:14px 16px 24px;-webkit-overflow-scrolling:touch}
+  .rawpre{white-space:pre-wrap;word-break:break-all;background:#faf5ed;color:#3a2c20;border-radius:8px;padding:10px 12px;margin:0;font-family:inherit;font-size:13px;line-height:1.6}
+  .raw-empty{color:#9a8b6a;padding:16px;text-align:center}
+  .rawchg{background:#fff7e6;border:1px solid #ffd591;color:#a85b0b;border-radius:6px;padding:5px 8px;margin:0 0 8px;font-size:12px;line-height:1.45}
   /* 弹层内嵌模式：隐藏"返回财务"（弹层有关闭键），工具条精简 */
   body.embedded .back-fin{display:none!important}
   body.embedded .tools{border-radius:10px}
   @media print{
     body{background:#fff}
-    .tools,.no-print{display:none!important}
+    .tools,.no-print,.raw-mask,.raw-sheet{display:none!important}
     .wrap{max-width:none;padding:0}
     .sheet{border:none;box-shadow:none;padding:0}
     @page{margin:12mm}
@@ -90,8 +113,11 @@
         <button class="btn primary" onclick="window.print()">🖨 打印/截图</button>
       </div>
     </div>
-    <div class="datebar" id="dateBar"><span class="lbl">对账日期</span><span id="dateChips" style="display:flex;gap:6px;flex-wrap:wrap"></span></div>
-    <div class="datehint">点日期切换（只列有单的日期）；可多选。不选=默认当天，当天没单自动显示最近有单日。</div>
+    <!-- 归属人筛选（简略表机制）：点徽标只看这人、再点看全部 -->
+    <div class="owner-bar" id="ownerBar"><span class="lbl">归属筛选</span><span id="ownerChips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span></div>
+    <!-- 日期：一排横向滑动，最近在最前 -->
+    <div class="datebar"><span class="lbl">对账日期</span><span class="date-scroll" id="dateChips"></span></div>
+    <div class="datehint">点日期切换（只列有单的日期）；可多选。点客户名看原始录入。截图/打印时这些工具会自动隐藏。</div>
   </div>
 
   <!-- 对账单主体：截图目标 -->
@@ -100,9 +126,9 @@
       <div class="sheet-brand">刘和牛户外烤肉 · 团队费用对账单</div>
       <div class="sheet-title">
         <span class="sheet-badge">团队{{ team }}</span>
-        <h1>{{ '全流程费用对账单（搭建 + 配送）' if team==1 else '装备+搭建费用对账单' }}</h1>
+        <h1>{{ '全流程费用对账单（搭建配送）' if team==1 else '装备+搭建费用对账单' }}</h1>
       </div>
-      <div class="sheet-meta">对账日期：<b id="mDate">—</b> · 共 <b id="mN">0</b> 单 · 出具时间 <b id="mNow">—</b></div>
+      <div class="sheet-meta">对账日期：<b id="mDate">—</b> · 共 <b id="mN">0</b> 单 · 合计 <b id="mUnits">0</b> 份 · 出具时间 <b id="mNow">—</b></div>
     </div>
 
     <div class="sumbox">
@@ -113,34 +139,50 @@
 
     <table class="tbl">
       <thead><tr>
-        <th style="width:24px">#</th>
+        <th style="width:20px">#</th>
         <th>日期</th>
-        <th>客户 / 套餐</th>
-        <th>费用拆分</th>
+        <th>客户 / 套餐 / 地址</th>
+        <th style="text-align:center">几单</th>
+        <th>费用</th>
         <th style="text-align:right">应付</th>
         <th style="text-align:center">状态</th>
       </tr></thead>
-      <tbody id="tbody"><tr><td colspan="6" class="empty">读取中…</td></tr></tbody>
+      <tbody id="tbody"><tr><td colspan="7" class="empty">读取中…</td></tr></tbody>
     </table>
 
     <div class="sheet-foot">
       <div class="rule" id="ruleText"></div>
-      <div>说明：本单由系统按订单逐笔汇总生成，金额与财务结算同一口径。已结清=已付给该团队；待结=尚未支付。若某单金额有疑问，请核对订单后与对方确认。</div>
+      <div>说明：本单由系统按订单逐笔汇总生成，金额与财务结算同一口径。「几单」= 该单折算的套餐份数（与切配/搭建计费同口径）。地址为客户下单地址。已结清=已付给该团队；待结=尚未支付。若某单金额有疑问，点客户名看原始录入后与对方确认。</div>
       <div class="sign-row"><span>我方核对：____________</span><span>团队{{ team }}确认：____________</span></div>
     </div>
   </div>
+</div>
+
+<!-- 点客户名弹出的原始录入 -->
+<div class="raw-mask" id="rawMask" onclick="closeRaw()"></div>
+<div class="raw-sheet" id="rawSheet" role="dialog" aria-modal="true">
+  <div class="raw-head"><div class="t" id="rawTitle">原始录入</div><button class="x" onclick="closeRaw()" aria-label="关闭">✕</button></div>
+  <div class="raw-body" id="rawBody"></div>
 </div>
 
 <script>
 const TEAM = {{ team|int }};
 const EMBED = new URLSearchParams(location.search).get("embed") === "1";
 if(EMBED){ document.body.classList.add("embedded"); }
-const RULE = {{ ('应付口径：团队1 = 搭建费 + 配送费（全流程，含取餐、搭建、配送、回收）；配送费按距离档计。' if team==1 else '应付口径：团队2 = 装备+搭建费（自带装备并负责搭建回收；按套餐人数分档收费，外加装备另计）。配送由我们另找人，不计入团队2。')|tojson }};
+const RULE = {{ ('应付口径：团队1 = 搭建配送一体（搭建费+配送费，全流程：取餐、搭建、配送、回收）；配送费按距离档计。' if team==1 else '应付口径：团队2 = 装备+搭建费（自带装备并负责搭建回收；按套餐人数分档收费，外加装备另计）。配送由我们另找人，不计入团队2。')|tojson }};
 let selectedDates = [];   // 空=默认当天/回退
 let availDates = [];      // 有单日期 [{date,n}]
+let ownerFilter = '';     // ''=全部；否则=created_by 字符串（'0'=未标注）
+let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function money(x){ return '¥' + Number(x||0).toFixed(2); }
+function signOf(name){
+  const n = String(name||'').trim();
+  if(!n) return '未标注';
+  if(n.indexOf('管理员')===0 || n.indexOf('老板')>-1) return '刘';
+  return n.charAt(0);
+}
 function fmtNow(){
   const d=new Date();
   const p=n=>String(n).padStart(2,'0');
@@ -154,7 +196,7 @@ async function jget(url){
   return null;
 }
 
-// 有单日期条（只列有单的日期）
+// 有单日期条（一排横滑，最近在最前）
 async function loadDates(){
   const d = await jget('/api/finance/settle-dates');
   availDates = (d && d.dates) || [];
@@ -165,7 +207,7 @@ function renderDateChips(){
   if(!availDates.length){ box.innerHTML='<span style="font-size:11px;color:#999">暂无有单日期</span>'; return; }
   box.innerHTML = availDates.map(x=>{
     const on = selectedDates.indexOf(x.date)>=0;
-    return '<button class="dchip'+(on?' on':'')+'" data-d="'+x.date+'" onclick="toggleDate(\''+x.date+'\')">'+x.date.slice(5)+' ('+x.n+')</button>';
+    return '<button class="dchip'+(on?' on':'')+'" onclick="toggleDate(\''+x.date+'\')">'+x.date.slice(5)+' ('+x.n+')</button>';
   }).join('');
 }
 function toggleDate(d){
@@ -175,42 +217,90 @@ function toggleDate(d){
   loadSheet();
 }
 
+// 归属徽标（简略表机制）：点一下只看这人、再点看全部
+function toggleOwner(id){
+  ownerFilter = (ownerFilter === id) ? '' : id;
+  renderRows();
+}
+function renderOwnerChips(owners){
+  const box=document.getElementById('ownerChips'); if(!box) return;
+  const keys = Object.keys(owners||{}).sort((a,b)=>(owners[b].n||0)-(owners[a].n||0));
+  if(!keys.length){ box.innerHTML=''; return; }
+  let h = keys.map(id=>{
+    const label = id==='0' ? '未标注' : signOf(owners[id].name);
+    const cls = id==='0' ? 'who-none' : (label==='刘' ? 'who-me' : 'who-other');
+    const on = (ownerFilter === id) ? ' on' : '';
+    return '<span class="obd '+cls+on+'" role="button" tabindex="0" title="只看'+label+'的'+owners[id].n+'单（再点一次看全部）" onclick="toggleOwner(\''+id+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleOwner(\''+id+'\')}"><i class="obd-dot"></i>'+label+' '+owners[id].n+'</span>';
+  }).join('');
+  h += '<button class="btn" style="font-size:11px;padding:3px 8px" onclick="ownerFilter=\'\';renderOwnerChips(window._owners);renderRows()">全部</button>';
+  box.innerHTML = h;
+}
+
 async function loadSheet(){
   const q = 'team='+TEAM + (selectedDates.length ? ('&dates='+encodeURIComponent(selectedDates.join(','))) : '');
   const d = await jget('/api/finance/team-sheet?'+q);
   if(!d || !d.ok){
-    document.getElementById('tbody').innerHTML='<tr><td colspan="6" class="empty">读取失败，请刷新重试</td></tr>';
+    document.getElementById('tbody').innerHTML='<tr><td colspan="7" class="empty">读取失败，请刷新重试</td></tr>';
     return;
   }
+  allItems = d.items || [];
+  window._owners = d.owners || {};
+  ownerFilter = '';   // 换日期后复位归属筛选
+  renderOwnerChips(window._owners);
   document.getElementById('mDate').textContent = (d.dates||[]).join('、') + (d.fallback?'（当天没单，显示最近有单日）':'');
   document.getElementById('mN').textContent = d.n||0;
+  document.getElementById('mUnits').textContent = allItems.reduce((s,i)=>s+(Number(i.units)||0),0);
   document.getElementById('mNow').textContent = fmtNow();
   document.getElementById('sTotal').textContent = money(d.total);
   document.getElementById('sWait').textContent = money(d.unsettled);
   document.getElementById('sDone').textContent = money(Number(d.total||0)-Number(d.unsettled||0));
   document.getElementById('ruleText').textContent = RULE;
+  renderRows();
+}
 
-  const items=d.items||[];
+function renderRows(){
+  const tbody = document.getElementById('tbody');
+  const items = ownerFilter ? allItems.filter(i=>String(i.owner||'0')===ownerFilter) : allItems;
   if(!items.length){
-    document.getElementById('tbody').innerHTML='<tr><td colspan="6" class="empty">所选日期没有团队'+TEAM+'的订单</td></tr>';
+    tbody.innerHTML='<tr><td colspan="7" class="empty">'+(ownerFilter?'该归属人在这几天没有团队'+TEAM+'的订单':'所选日期没有团队'+TEAM+'的订单')+'</td></tr>';
     return;
   }
-  document.getElementById('tbody').innerHTML = items.map((it,i)=>{
-    const split = TEAM===2
-      ? ('装备+搭建 '+money(it.outsource))
-      : ('搭建 '+money(it.outsource)+'<br>配送 '+money(it.fuel));
+  tbody.innerHTML = items.map((it,i)=>{
+    // 团队1搭建配送一体：金额=搭建配送合计；团队2=装备+搭建
+    const fee = TEAM===2 ? ('装备+搭建 '+money(it.outsource)) : ('搭建配送 '+money(it.amt));
     const st = it.settled
       ? '<span class="st-flag done">已结</span>'
       : '<span class="st-flag wait">待结</span>';
     return '<tr>'+
       '<td class="idx">'+(i+1)+'</td>'+
       '<td class="date">'+esc((it.date||'').slice(5))+'</td>'+
-      '<td class="nm"><b>'+esc(it.name||'—')+'</b><small>'+esc(it.pkg||'')+'</small></td>'+
-      '<td class="split">'+split+'</td>'+
+      '<td class="nm"><span class="cust" onclick="showRaw('+it.id+')" title="点一下看原始录入">'+esc(it.name||'—')+'</span><small>'+
+        esc(it.pkg||'')+(it.addr?(' · '+esc(it.addr)):'')+'</small></td>'+
+      '<td class="units">'+(Number(it.units)||0)+'</td>'+
+      '<td class="split">'+fee+'</td>'+
       '<td class="amt">'+money(it.amt)+'</td>'+
       '<td class="st">'+st+'</td>'+
     '</tr>';
   }).join('');
+}
+
+// 点客户名 → 弹原始录入（切本单段 + 标后来改过什么，口径同简略表）
+function showRaw(oid){
+  const it = allItems.find(x=>x.id===oid);
+  if(!it) return;
+  document.getElementById('rawTitle').textContent = '📄 原始录入 · '+(it.name||'—');
+  const chg = it.raw_changes || [];
+  const chgTxt = chg.map(c=>esc(c.label)+'「'+esc(c.from)+'」→「'+esc(c.to)+'」').join('；');
+  const chgHtml = chgTxt ? '<div class="rawchg">✏️ 原单后来改过：'+chgTxt+'</div>' : '';
+  document.getElementById('rawBody').innerHTML = it.raw
+    ? chgHtml+'<pre class="rawpre">'+esc(it.raw)+'</pre>'
+    : chgHtml+'<div class="raw-empty">这单没有原始录入信息</div>';
+  document.getElementById('rawMask').classList.add('on');
+  document.getElementById('rawSheet').classList.add('on');
+}
+function closeRaw(){
+  document.getElementById('rawMask').classList.remove('on');
+  document.getElementById('rawSheet').classList.remove('on');
 }
 
 loadDates();
