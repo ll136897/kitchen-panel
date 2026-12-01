@@ -76,7 +76,7 @@ window.autoSync = function(fn, ms){
    规则：当天有团队1/团队2的单 → 21:00 后任意页面弹出「归属人应付费用」提醒；
    关掉 = 默认完成今日结算（调 /api/finance/team-settle/done 把该归属人当天未结单标已结）；
    每天只弹一次（localStorage 记日期），关闭后不再打扰。 #}
-<div id="settleRemindPop" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,.55);z-index:10000;align-items:center;justify-content:center;padding:16px">
+<div id="settleRemindPop" onclick="if(event.target===this)closeSettleRemind(false)" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,.55);z-index:10000;align-items:center;justify-content:center;padding:16px">
   <div style="background:#fff;border-radius:14px;max-width:420px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 12px 48px rgba(0,0,0,.3)">
     <div style="padding:16px 18px 10px;border-bottom:1px solid #eee">
       <div style="font-size:16px;font-weight:800">💰 今日团队费用结算提醒</div>

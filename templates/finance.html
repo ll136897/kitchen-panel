@@ -808,7 +808,7 @@
   </div>
 
   <!-- 订单利润明细弹窗 -->
-  <div id="pfModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:999;align-items:center;justify-content:center;padding:12px">
+  <div id="pfModal" onclick="if(event.target===this)closePf()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:999;align-items:center;justify-content:center;padding:12px">
     <div class="fin-card" style="max-width:620px;width:100%;max-height:88vh;overflow:auto;margin:0">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
         <h3 style="margin:0">💰 单 <span id="pfOid"></span> 赚多少</h3>
@@ -826,7 +826,7 @@
 </div>
 
 <!-- KPI 明细抽屉：点"收入/成本合计/利润…"下钻看明细，明细里可改 -->
-<div id="kpiModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:990;align-items:center;justify-content:center;padding:12px">
+<div id="kpiModal" onclick="if(event.target===this)closeKpi()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:990;align-items:center;justify-content:center;padding:12px">
   <div class="kpi-sheet">
     <div class="kpi-sheet-head">
       <div>
@@ -840,7 +840,7 @@
 </div>
 
 <!-- 团队对账弹层：点结算卡片入口弹出，主页面版面不变 -->
-<div id="sheetModal">
+<div id="sheetModal" onclick="if(event.target===this)closeTeamSheet()">
   <div class="sh-box">
     <div class="sh-head"><b id="sheetModalTitle">团队对账单</b><button class="sh-x" onclick="closeTeamSheet()" title="关闭">✖</button></div>
     <iframe id="sheetFrame" src="" title="团队对账单"></iframe>
@@ -2085,7 +2085,8 @@ function openSettleDates(){
     box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b>选结算哪几天（只列有单的日期）</b>'+
       '<button class="btn btn-sm" onclick="closeSettleDates()" aria-label="关闭">✕</button></div>'+
       '<div style="color:#999;font-size:11px;margin-bottom:8px">共 '+list.length+' 个有单日期（括号里是当天单数）· 点选后下方金额立即更新</div>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap">'+list.map(x=>{
+      // 一排横向滑动（从最近往之前），不再 wrap 成多行
+      '<div style="display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px">'+list.map(x=>{
         const day=x.date, on=settleDates.indexOf(day)>=0;
         return '<button type="button" class="sign-chip'+(on?' active':'')+'" data-d="'+day+'" onclick="toggleSettleDate(\''+day+'\')">'+day.slice(5)+' <span class="cnt">('+x.n+')</span></button>';
       }).join('')+'</div>'+foot;

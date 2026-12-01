@@ -233,7 +233,7 @@
 </div>
 
 <!-- 工具归还弹窗 -->
-<div id="returnModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:999;align-items:center;justify-content:center;padding:16px">
+<div id="returnModal" onclick="if(event.target===this)closeReturn()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:999;align-items:center;justify-content:center;padding:16px">
   <div class="card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto">
     <h3>🔧 工具归还 · 订单 <span id="retOid"></span></h3>
     <div class="muted" style="font-size:12px;margin-bottom:10px">核对归还数量，丢失/损坏需填写（将从库存扣除并记录报损）</div>

@@ -9,6 +9,16 @@
 
 ---
 
+## 全局交互铁律（2026-12-01 用户定为「所有页面都要遵守的底层规则」）
+
+- ⭐⭐ **所有弹层必须支持「点框外任意位置关闭」+ 有关闭按钮**（用户原话：「所有弹出页面除了有关闭按钮，还支持框外任意一点关闭，这是所有页面都要遵守的底层规则」）：
+  - **统一写法**：全屏遮罩弹层（最外层 `position:fixed;inset:0` 的 div）加 `onclick="if(event.target===this)closeXxx()"`——`event.target===this` 确保点内容区不误关、只点遮罩关。独立遮罩层（如 rawMask）直接 `onclick="closeXxx()"`。
+  - **已覆盖清单**：finance 的 kpiModal/pfModal/sheetModal/日期弹层(settleDateMask)/rawfinMask；prep 的 osMask/rawMask；dashboard/index/orders 的 prepModal；order_detail 的 rawModal；analytics 的 anModal；menu 的 cateringModal；orders 的 returnModal；topbar 的 settleRemindPop；team_sheet 的 rawMask。
+  - **settleRemindPop 特例**：点框外 = `closeSettleRemind(false)`（稍后处理），**绝不能当作「已完成结算」**——那个语义只在用户明确点「✅已完成结算」按钮时触发，避免误转款状态。
+  - **popover 浮层**（range-menu/rawPop）用 document 级 click 监听 + `contains(e.target)` 排除内部，已有机制，不要再套全屏那套。
+  - ⚠️ 新增任何弹层时**必须同时给关闭按钮和框外关闭**，否则违反本条。
+- ⭐ **日期条一律一排横向滑动**：凡展示"多个日期"的地方（结算卡片 `.settle-dates`、改日期弹层、对账页 `.date-scroll`），统一 `flex-wrap:nowrap + overflow-x:auto`（最近在前），禁止 wrap 成多行撑版面。
+
 ## 一、套餐名称简略显示
 
 - **规则**：区间档取「人数上限」显示（`2-3人餐`→`3人餐`，`7-8人餐`→`8人餐`，`9-10人餐`→`10人餐`）；单数字档（如 `13人餐`）原样；混单也缩写，各套餐用空格分隔。
