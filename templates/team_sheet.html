@@ -59,6 +59,12 @@
   .tbl .units{text-align:center;white-space:nowrap;font-weight:700;color:#7a5a44}
   .tbl .amt{text-align:right;font-weight:800;color:#3a2416;white-space:nowrap;font-variant-numeric:tabular-nums}
   .tbl .amt .split2{display:block;font-size:10px;font-weight:400;color:#8a7364;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* 应付金额可编辑：输入框 + 手改标记 + 恢复自动 */
+  .pay-input{width:70px;font-size:12px;font-weight:800;color:#b3261e;text-align:right;border:1px solid #e0d5c6;border-radius:6px;padding:3px 2px;background:#fff;font-variant-numeric:tabular-nums}
+  .pay-input:focus{outline:2px solid #b3261e66;border-color:#b3261e}
+  .pay-input.manual{background:#fff7e6;border-color:#e8b96a}
+  .pay-flag{font-size:9px;color:#a85b0b;background:#fff2d6;border-radius:4px;padding:0 3px;margin-right:2px;cursor:pointer}
+  .pay-reset{font-size:9px;color:#2e7d32;border:1px solid #b7dbc0;border-radius:4px;background:#fff;padding:0 3px;cursor:pointer;margin-left:2px}
   .tbl .st{text-align:center;white-space:nowrap}
   .st-flag{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:700}
   .st-flag.wait{background:#fdecea;color:#b3261e}
@@ -273,20 +279,47 @@ function renderRows(){
     return;
   }
   tbody.innerHTML = items.map(it=>{
-    // 团队1搭建配送一体、团队2装备+搭建；金额已等于应付，下方小字只标口径不重复金额（窄列放得下）
+    // 团队1搭建配送一体、团队2装备+搭建；金额已等于应付，下方小字标口径+手改标记
     const fee = TEAM===2 ? '装备+搭建' : '搭建配送';
     const st = it.settled
       ? '<span class="st-flag done">已结</span>'
       : '<span class="st-flag wait">待结</span>';
+    const manual = it.pay_manual;
+    const amtCell = '<input class="pay-input'+(manual?' manual':'')+'" type="number" step="0.01" min="0" value="'+Number(it.amt||0).toFixed(2)+'" '+
+      'onchange="savePayable('+it.id+',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()" title="直接改这单应付金额，回车或失焦保存">'+
+      '<span class="split2">'+(manual?'<span class="pay-flag" onclick="resetPayable('+it.id+')" title="点一下恢复系统自动算的金额">✏️改</span> ':'')+fee+'</span>';
     return '<tr>'+
       '<td class="date">'+esc((it.date||'').slice(5))+'</td>'+
       '<td class="nm"><span class="cust" onclick="showRaw('+it.id+')" title="点一下看原始录入">'+esc(it.name||'—')+'</span><small>'+
         esc(it.pkg||'')+(it.addr?(' · '+esc(it.addr)):'')+'</small></td>'+
       '<td class="units">'+(Number(it.units)||0)+'</td>'+
-      '<td class="amt">'+money(it.amt)+'<span class="split2">'+fee+'</span></td>'+
+      '<td class="amt">'+amtCell+'</td>'+
       '<td class="st">'+st+'</td>'+
     '</tr>';
   }).join('');
+}
+
+// 应付金额可编辑：写到 order_costs 的 team_payable 覆盖项（只影响团队应付，不碰成本科目/口径）
+async function savePayable(oid, val){
+  const amount = Number(val);
+  if(!isFinite(amount) || amount < 0){ alert('金额不合法'); loadSheet(); return; }
+  const r = await fetch('/api/finance/order/'+oid+'/cost', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({kind:'team_payable', amount: amount})
+  });
+  let d = null; try{ d = await r.json(); }catch(e){}
+  if(!d || !d.ok){ alert((d&&d.msg)||'保存失败'); }
+  loadSheet();   // 重拉：刷新合计 + 手改标记（金额口径与结算汇总同源）
+}
+async function resetPayable(oid){
+  if(!confirm('恢复系统自动算的应付金额？')) return;
+  const r = await fetch('/api/finance/order/'+oid+'/cost/clear', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({kind:'team_payable'})
+  });
+  let d = null; try{ d = await r.json(); }catch(e){}
+  if(!d || !d.ok){ alert((d&&d.msg)||'恢复失败'); }
+  loadSheet();
 }
 
 // 点客户名 → 弹原始录入（切本单段 + 标后来改过什么，口径同简略表）

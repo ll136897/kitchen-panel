@@ -4819,7 +4819,7 @@ def set_order_cost(oid):
         return _deny_order()
     _ostore = cur.execute("SELECT COALESCE(fulfilling_store_id,1) FROM orders WHERE id=?", (oid,)).fetchone()[0]
     kind = (data.get("kind") or "").strip()
-    allowed = ("outsource", "fuel", "labor", "consume", "other")
+    allowed = ("outsource", "fuel", "labor", "consume", "other", "team_payable")
     if kind not in allowed:
         return jsonify({"ok": False, "msg": "成本项不合法"}), 400
     amount = round(float(data.get("amount") or 0), 2)
@@ -6014,7 +6014,13 @@ def _team_payable_parts(db, oid, team):
     fuel = next((i["amount"] for i in items if i["kind"] == "fuel"), 0.0)
     amt = round(outsource + fuel, 2) if str(team) == "1" else round(outsource, 2)
     units = int(out_it.get("qty") or 0) or 1
-    return amt, outsource, fuel, units
+    # ⭐ 2026-12-01 应付金额可直接改：order_costs 里 team_payable 覆盖优先（只影响团队应付，不动成本科目）
+    manual = False
+    ov = db.execute("SELECT amount FROM order_costs WHERE order_id=? AND kind='team_payable'", (oid,)).fetchone()
+    if ov is not None:
+        amt = round(float(ov["amount"] or 0), 2)
+        manual = True
+    return amt, outsource, fuel, units, manual
 
 
 @app.route("/api/finance/team-summary")
@@ -6057,7 +6063,7 @@ def finance_team_summary():
     total = {"1": 0.0, "2": 0.0}
     per_owner = {}
     for r in rows:
-        amt, out_amt, fuel_amt, units = _team_payable_parts(db, r["id"], r["team"])
+        amt, out_amt, fuel_amt, units, pay_manual = _team_payable_parts(db, r["id"], r["team"])
         key = str(r["created_by"] or "0")
         e = per_owner.setdefault(key, {"1": {"amt":0.0,"n":0,"unsettled":0,"items":[]}, "2": {"amt":0.0,"n":0,"unsettled":0,"items":[]}})
         t = str(r["team"]) if str(r["team"]) in ("1","2") else "1"
@@ -6082,7 +6088,7 @@ def finance_team_summary():
             "amt": amt, "outsource": out_amt, "fuel": fuel_amt, "units": units,
             "addr": r["address"] or "", "owner": str(r["created_by"] or "0"),
             "owner_name": r["created_by_name"] or "",
-            "raw": _raw, "raw_changes": _chg,
+            "raw": _raw, "raw_changes": _chg, "pay_manual": pay_manual,
             "settled": bool(r["settled"]), "setup": r["setup_flag"],
             "pkg": (str(_pk)[:40] if _pk else "")
         })
@@ -6131,7 +6137,7 @@ def finance_team_sheet():
     n_unsettled = 0
     owners = {}
     for r in rows:
-        amt, outsource, fuel, units = _team_payable_parts(db, r["id"], team)
+        amt, outsource, fuel, units, pay_manual = _team_payable_parts(db, r["id"], team)
         s_flag = bool(r["settled"])
         _od = dict(r)
         try:
@@ -6153,7 +6159,7 @@ def finance_team_sheet():
                       "outsource": outsource, "fuel": fuel, "amt": amt, "units": units,
                       "addr": r["address"] or "", "owner": oid_key,
                       "owner_name": r["created_by_name"] or "",
-                      "raw": _raw, "raw_changes": _chg,
+                      "raw": _raw, "raw_changes": _chg, "pay_manual": pay_manual,
                       "settled": s_flag, "setup": r["setup_flag"]})
         total = round(total + amt, 2)
         if not s_flag:

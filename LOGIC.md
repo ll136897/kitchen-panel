@@ -357,6 +357,7 @@
     - **两关键要素必显**：①「几单」= units（outsource.qty，套餐份数口径，与切配/搭建同口径，公共函数 _team_payable_parts 第4返回值）；②地址=orders.address。对账单有独立列，应付页明细每单 small 里带。
     - **点客户名弹原单**：两处都做。数据来自接口的 raw(own_raw_block 切本单段)+raw_changes(calc_raw_changes 标改动)，口径同简略表 showRaw；对账页 raw-mask/raw-sheet，应付页 rawfin-mask/rawfin-sheet。
     - **应付页可点区**：金额(settle-num)+「N笔待结」文字(st-clickable)都是入口，都调 openSettleDetail；弹窗副标题带**统计总数**（单数/共几份/应付/待结），不再只显示合计。
+    - ⭐ **每单应付金额可直接编辑（2026-12-01 用户定稿）**：对账单应付列是 input（回车/失焦保存），手改标「✏️改」、点它恢复自动。数据存 `order_costs` 的新 kind `team_payable`（覆盖项），**只影响团队应付、不碰成本科目**——`_team_payable_parts` 优先读它（存在即用它当 amt，返回第5值 manual），team-summary/team-sheet 两接口 items 带 pay_manual。⚠️ 绝不写进 outsource/fuel：那会污染成本弹窗搭建/配送费（口径唯一铁律）。保存/恢复都重拉 team-sheet 刷新合计。实测 #497 改100→555.55：sheet amt/合计、summary 应付同步变2245.55，成本弹窗仍100/0不受影响，清除后完全恢复。
   - ⚠️ 坑：改 CSS 定位别用含关键词的行做锚点（st-clickable 同时在 CSS 和 JS 里，曾把 CSS 行覆盖成 JS）；用行号上下文精确区分。
   - ⚠️ 坑：弹层 HTML 必须放在 kpiModal **完整闭合之后**（曾误插进 kpi-sheet-head 内，父级 display:none 导致弹层永远不显示）——用 div 配对数校验（kpiModal段 div开==div闭）。重建多行区块时每行必须带换行符，否则整段挤成一行。
   - ⭐⭐ **对账单表格防溢出（2026-12-01 用户报「触发核心规则、溢出」后实测修）**：
