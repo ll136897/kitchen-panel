@@ -34,8 +34,9 @@
   .settle-datebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#faf6ef;border-radius:10px;padding:9px 11px;margin-bottom:12px;min-width:0}
   .settle-datelbl{font-size:12px;font-weight:700;color:#7a5a44;white-space:nowrap}
   .settle-dates{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;flex:1 1 160px;min-width:0;padding-bottom:3px}
-  .settle-datechip{font-size:11px;padding:3px 8px;border-radius:7px;background:#fff;border:1px solid #e6dccd;color:#6b5b4b;white-space:nowrap}
+  .settle-datechip{font-size:11px;padding:3px 8px;border-radius:7px;background:#fff;border:1px solid #e6dccd;color:#6b5b4b;white-space:nowrap;cursor:pointer;flex:0 0 auto;-webkit-tap-highlight-color:transparent}
   .settle-datechip.on{background:#3a2416;border-color:#3a2416;color:#fff;font-weight:700}
+  .settle-datechip:active{transform:scale(.92)}
   .settle-datebtn{font-size:11px;padding:4px 9px;border-radius:7px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;font-weight:700;cursor:pointer;white-space:nowrap}
   .settle-note{font-size:11px;color:#999;margin:-4px 0 10px}
   .settle-owners{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
@@ -443,7 +444,7 @@
       <div class="settle-datebar">
         <span class="settle-datelbl">结算日期</span>
         <div class="settle-dates" id="settleDatesChips"></div>
-        <button class="settle-datebtn" onclick="openSettleDates()">📅 改日期</button>
+        <button class="settle-datebtn" onclick="openSettleDates()" title="一次选多天（日期条上可直接点选单天）">📅 多选</button>
       </div>
       <div class="settle-note" id="settleNote"></div>
       <div class="settle-owners" id="settleOwners"></div>
@@ -980,7 +981,7 @@ function renderFinSignBar(){
   el.innerHTML = html;
   el.style.display = '';
 }
-function setFinBy(v){ finBy = v; renderFinSignBar(); loadAll(); }
+function setFinBy(v){ finBy = v; renderFinSignBar(); loadAll(); loadSettleAvailDates(); }
 function loadSigners(){
   return fetch('/api/signers', {cache:'no-store'}).then(r=>r.json()).then(function(d){
     SIGNERS = (d && d.data) || [];
@@ -1936,6 +1937,32 @@ function gotoCostCfg(target){
 let settleDates = [];   // 空=默认当天(没单回退上一天)
 let settleOpen = false;
 let settleData = null;
+let settleAvailDates = [];   // 全部有单日期 [{date,n}]，供日期条横滑直接点选
+// ⭐ 结算日期条：直接列出【全部有单日期】一排横滑，点哪天选哪天（不用先点"改日期"才发现只有一天）
+async function loadSettleAvailDates(){
+  const by=(typeof finBy!=='undefined' && finBy)?('&by='+encodeURIComponent(finBy)):'';
+  const q='?'+(by?by.slice(1):'');
+  const d = await fetchJSONRetry('/api/finance/settle-dates'+q);
+  settleAvailDates = (d && d.dates) || [];
+  renderSettleDateChips();
+}
+function renderSettleDateChips(){
+  const dc=document.getElementById('settleDatesChips'); if(!dc) return;
+  if(!settleAvailDates.length){ dc.innerHTML='<span style="font-size:11px;color:#999">暂无有单日期</span>'; return; }
+  // 默认（未手动选）时高亮后端实际显示的回退日；手动选了就高亮所选
+  const active = settleDates.length ? settleDates : ((settleData&&settleData.dates)||[]);
+  dc.innerHTML = settleAvailDates.map(x=>{
+    const on = active.indexOf(x.date)>=0;
+    return '<button type="button" class="settle-datechip'+(on?' on':'')+'" onclick="pickSettleDate(\''+x.date+'\')" title="选这天看账（再点取消）">'+x.date.slice(5)+' <span style="opacity:.7">('+x.n+')</span></button>';
+  }).join('');
+}
+function pickSettleDate(d){
+  const i=settleDates.indexOf(d);
+  if(i>=0) settleDates.splice(i,1); else settleDates.push(d);
+  settleData=null;              // 清掉旧回退日，避免默认高亮错
+  renderSettleDateChips();
+  loadSettleCard();             // 立即刷新金额
+}
 // ⭐ 点结算卡片上的金额数字 → 弹窗看逐单明细（复用 kpiModal，和点KPI数字下钻同一体验）。
 //   核对是低频操作，明细不铺在主页面。
 function openSettleDetail(ownerId, team){
@@ -2012,9 +2039,8 @@ function loadSettleCard(){
   fetchJSONRetry('/api/finance/team-summary'+(q?('?'+q):'')).then(d=>{
     if(!d || !d.ok) return;
     settleData=d;
-    // 日期 chip（当前选中的那几天 / 默认回退日）
-    const dc=document.getElementById('settleDatesChips');
-    if(dc) dc.innerHTML=(d.dates||[]).map(x=>'<span class="settle-datechip'+(settleDates.length?' on':'')+'">'+x.slice(5)+'</span>').join('');
+    // 日期条：全部有单日期一排横滑（不只用 d.dates 那一个默认回退日）
+    renderSettleDateChips();
     // 摘要：待结合计
     let wait=0;
     Object.values(d.per_owner||{}).forEach(e=>{ ['1','2'].forEach(t=>{ const a=e[t]||{}; wait += Number(a.amt||0); }); });
@@ -3275,6 +3301,7 @@ loadAll();
 loadSigners();
 loadLedger();
 loadLabor();
+loadSettleAvailDates();   // 结算日期条：拉全部有单日期供横滑点选
 
 // ===== 刷新特效 =====
 function refreshWithFx(fn){

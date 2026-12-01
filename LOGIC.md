@@ -24,7 +24,11 @@
   - **settleRemindPop 特例**：Esc = `closeSettleRemind(false)`（稍后处理），**绝不结清**，同框外规则。
   - **系统返回键（手机物理返回）说明**：项目已有「页面内返回键=系统返回键」规则（见后文 2026-11-15 条）用 `popstate` 管**视图下钻**（prep focusOid / orders groupField）。弹层**不做 pushState 拦截系统返回键**——那会和视图下钻的两个 popstate 处理器打架、且没 pushState 时按系统返回浏览器已直接离页、关弹层无意义。弹层的"返回体验"由 Esc + 框外点 + 顶栏返回三者覆盖。
   - 实测（headless 派发 Escape）：finance 的 kpiModal/pfModal/sheetModal 按 Esc 全部关闭✅。
-- ⭐ **日期条一律一排横向滑动**：凡展示"多个日期"的地方（结算卡片 `.settle-dates`、改日期弹层、对账页 `.date-scroll`），统一 `flex-wrap:nowrap + overflow-x:auto`（最近在前），禁止 wrap 成多行撑版面。
+- ⭐⭐ **日期条 = 全部有单日期、一排横向滑动（2026-12-01 用户截图追问「结算日期怎么还没改成一排活动模式」后定稿）**：
+  - **根因（踩过的坑）**：之前只把 `.settle-dates` 的 CSS 改成 `nowrap+overflow-x:auto`，但**数据源没换**——仍渲染 `d.dates`（后端按当前选择返回的1个默认回退日），所以永远只显示一个 chip、根本没东西可滑。用户看到的就是截图里孤零零一个「11-29 + 改日期按钮」。
+  - **正解**：日期条数据必须来自 `/api/finance/settle-dates`（**全部有单日期**，带每天单数），CSS 只是辅助。结算卡片加 `loadSettleAvailDates()` 拉全量→`renderSettleDateChips()` 渲染成可点 chip（`MM-DD (单数)`），点 chip = `pickSettleDate()` 即时刷新金额；默认高亮后端回退日、手选后高亮所选。切归属人 `setFinBy` 也要重拉（按人的有单日期不同）。「改日期」按钮改名「多选」（一次选多天入口），不再承担"选单天"。
+  - 统一口径：凡展示"多个日期"的地方（结算卡片 `.settle-dates`、改日期弹层、对账页 `.date-scroll`）都 `flex-wrap:nowrap + overflow-x:auto` + 数据用**全部有单日期**（最近在前），禁止 wrap、禁止只显示当前选中那一个。
+  - 实测（headless）：结算日期条渲染 95 个 chip、横滑 nowrap/auto、默认高亮1个、前3个 11-29(22)/11-28(12)/11-27(3)。
 
 ## 一、套餐名称简略显示
 
