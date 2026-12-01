@@ -377,6 +377,12 @@
   - 前端 `openSettleDates()` 异步拉该接口渲染 chip（`MM-DD (当天单数)`），删掉造14天的 for 循环；`toggleSettleDate` 高亮匹配改 `textContent.indexOf(d.slice(5))===0`（因按钮文本多了 `(N)`），并同步 classList `'active'`。
   - 默认(当天/回退)/确定按钮不变；实测返回95个有单日期、无空档、倒序（2026-12-01 本地 test_client 验证）。
   - ⚠️ 以后结算日期相关的展示/筛选，真相源一律是这个接口的「有单日期」，禁止再在前端按自然日/自然月造日期。
+  - ⭐⭐ **日期弹层开关+反馈修复（2026-12-01 用户报「点开日期关不了、点日期变空白无反馈」）**：
+    - **关不掉根因**：原弹层是裸 fixed div，无遮罩/无✕/点外面没反应，只能靠底部确定键；fetch 失败连确定键都没了。修法：`closeSettleDates()` 统一移除弹层+遮罩+Esc 监听；开时建 `#settleDateMask` 遮罩（点它关闭）+ 弹层头部 ✕；失败分支也保留 foot 关闭键。
+    - **"变空白"根因**：`toggleSettleDate` 里 `btn.style.background=on?'#3a2416;color:#fff':'#fff'` —— 把 `color:#fff` 塞进 `background` 属性值是非法的，浏览器拒绝整个 background 赋值（背景仍白），却又单独把 `color` 设白 → **白底白字**。修法：只用 `classList.toggle('active')`，高亮交给 CSS `.sign-chip.active`（深底白字），不手写 inline 背景色。
+    - 按钮匹配从 `textContent.indexOf(d.slice(5))===0` 改为 `data-d` 属性精确匹配；点日期即时调 `loadSettleCard()` 刷新下方金额（原来要等点确定才有反应）。
+    - 实测（headless 交互探针）：打开后 box/mask/关闭键齐全、95 日期加载、点日期高亮 true 且背景红(192,57,43)文字白（非白底白字）、点✕和点遮罩均关闭。
+    - ⚠️ 通用坑：**CSS 属性值里禁止塞另一个属性**（`background:'色;color:色'` 会整条失效）——多属性要用多个 `.style.x=` 或直接切 class。
 
 - **自选结算日期**：`settleDates` + 「📅选天」弹层（近14天多选）；不选=默认当天、**当天没单自动回退最近有单日**（后端 `dates` 参数空时的 fallback 逻辑，返回 `fallback:true`）。`POST /api/finance/team-settle` 支持 `dates`（逗号分隔多选）+ `by`（归属），批量只翻状态不改金额。
 - **21点跨界面提醒**：注入 `templates/topbar.html`（所有页面 include），21:00 后任意页面弹「今日团队费用结算提醒」，显示**当前归属人**团队1/团队2应付+合计；**关闭弹窗 = 默认完成今日结算**（调 `POST /api/finance/team-settle/done`，把该归属人当天未结单全标已结）；每天只弹一次（localStorage `settleRemindDone=日期`），两个按钮「稍后处理」(也记已弹过) /「✅已完成结算」(顺带结清)。金额口径和结算条共用 `/api/finance/team-summary` 同一真相源。

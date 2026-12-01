@@ -2041,35 +2041,54 @@ function loadSettleCard(){
   });
 }
 // 选结算日期：只列【真正有订单的日期】（后端 /api/finance/settle-dates），不再造14个自然日空档。
+// ⭐ 2026-12-01 修：原弹层无遮罩/无关闭键→关不掉；toggle 把 color 塞进 background 值→白底白字像"空白"。
+function closeSettleDates(){
+  const box=document.getElementById('settleDatePop'); if(box) box.remove();
+  const mask=document.getElementById('settleDateMask'); if(mask) mask.remove();
+  document.removeEventListener('keydown', _settleDateEsc);
+}
+function _settleDateEsc(e){ if(e.key==='Escape') closeSettleDates(); }
 function openSettleDates(){
-  let box=document.getElementById('settleDatePop');
-  if(!box){
-    box=document.createElement('div'); box.id='settleDatePop';
-    box.style.cssText='position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid #ddd;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.15);z-index:9998;padding:14px;max-height:70vh;overflow:auto';
-    document.body.appendChild(box);
-  }
-  box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天（只列有单的日期，可多选）</div>'+
+  closeSettleDates();   // 防重复
+  // 遮罩：点外面即关闭
+  const mask=document.createElement('div'); mask.id='settleDateMask';
+  mask.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9997';
+  mask.onclick=closeSettleDates; document.body.appendChild(mask);
+  // 弹层本体
+  const box=document.createElement('div'); box.id='settleDatePop';
+  box.style.cssText='position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid #ddd;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.15);z-index:9998;padding:14px;max-height:70vh;overflow:auto';
+  box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>选结算哪几天（只列有单的日期，可多选）</b>'+
+    '<button class="btn btn-sm" onclick="closeSettleDates()" title="关闭" aria-label="关闭">✕</button></div>'+
     '<div style="color:#999;font-size:12px">读取有单日期…</div>';
+  document.body.appendChild(box);
+  document.addEventListener('keydown', _settleDateEsc);
+  const foot='<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-sm" onclick="settleDates=[];closeSettleDates();loadSettleCard()">默认(当天/回退)</button>'+
+    '<button class="btn btn-primary btn-sm" onclick="closeSettleDates();loadSettleCard()">确定</button></div>';
   const by=(typeof finBy!=='undefined' && finBy)?('&by='+encodeURIComponent(finBy)):'';
   const q='?'+(by?by.slice(1):'');
   fetchJSONRetry('/api/finance/settle-dates'+q).then(d=>{
+    if(!document.getElementById('settleDatePop')) return;   // 已被关闭
     const list=(d&&d.dates)||[];
-    const foot='<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-sm" onclick="settleDates=[];document.getElementById(\'settleDatePop\').remove();loadSettleCard()">默认(当天/回退)</button>'+
-      '<button class="btn btn-primary btn-sm" onclick="document.getElementById(\'settleDatePop\').remove();loadSettleCard()">确定</button></div>';
     if(!list.length){ box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天</div><div style="color:#999;font-size:13px;padding:10px 0">当前范围内没有有单的日期</div>'+foot; return; }
-    box.innerHTML='<div style="font-weight:700;margin-bottom:4px">选结算哪几天（只列有单的日期，可多选）</div>'+
-      '<div style="color:#999;font-size:11px;margin-bottom:8px">共 '+list.length+' 个有单日期 · 括号里是当天单数</div>'+
+    box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b>选结算哪几天（只列有单的日期）</b>'+
+      '<button class="btn btn-sm" onclick="closeSettleDates()" aria-label="关闭">✕</button></div>'+
+      '<div style="color:#999;font-size:11px;margin-bottom:8px">共 '+list.length+' 个有单日期（括号里是当天单数）· 点选后下方金额立即更新</div>'+
       '<div style="display:flex;gap:6px;flex-wrap:wrap">'+list.map(x=>{
         const day=x.date, on=settleDates.indexOf(day)>=0;
-        return '<button class="sign-chip '+(on?'active':'')+'" style="font-size:12px;padding:5px 9px;border:1px solid #ddd;border-radius:8px;background:'+(on?'#3a2416;color:#fff':'#fff')+'" onclick="toggleSettleDate(\''+day+'\')">'+day.slice(5)+' <span style="opacity:.7">('+x.n+')</span></button>';
+        return '<button type="button" class="sign-chip'+(on?' active':'')+'" data-d="'+day+'" onclick="toggleSettleDate(\''+day+'\')">'+day.slice(5)+' <span class="cnt">('+x.n+')</span></button>';
       }).join('')+'</div>'+foot;
-  }).catch(()=>{ box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天</div><div style="color:#c33;font-size:12px">读取失败，请重试</div>'; });
+  }).catch(()=>{
+    if(!document.getElementById('settleDatePop')) return;
+    box.innerHTML='<div style="font-weight:700;margin-bottom:8px">选结算哪几天</div><div style="color:#c33;font-size:12px;padding:10px 0">读取失败，请点✕关闭后重试</div>'+foot;
+  });
 }
 function toggleSettleDate(d){
   const i=settleDates.indexOf(d);
   if(i>=0) settleDates.splice(i,1); else settleDates.push(d);
   const pop=document.getElementById('settleDatePop');
-  if(pop){ const btn=Array.from(pop.querySelectorAll('button')).find(b=>b.textContent.indexOf(d.slice(5))===0); if(btn){const on=settleDates.indexOf(d)>=0;btn.style.background=on?'#3a2416;color:#fff':'#fff';btn.style.color=on?'#fff':'';btn.classList.toggle('active',on);} }
+  // 只用 class 切换高亮（.sign-chip.active 已是深底白字），不再手写 inline background——避免把 color 塞进 background 值
+  if(pop){ const btn=Array.from(pop.querySelectorAll('.sign-chip')).find(b=>b.dataset.d===d); if(btn) btn.classList.toggle('active', settleDates.indexOf(d)>=0); }
+  loadSettleCard();   // 点日期即时刷新下方金额，给明确反馈
 }
 
 function settleTeam(team, settled, ownerId){
