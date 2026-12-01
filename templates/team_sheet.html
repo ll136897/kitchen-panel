@@ -22,11 +22,16 @@
   .obd.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
   /* 选中角标已移除：改用莫兰迪虚线 */
   .obd:active{transform:scale(.9)}
-  .owner-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
-  .owner-bar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
-  /* 日期：一排横向滑动，最近在最前 */
-  .datebar{display:flex;gap:6px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
-  .datebar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px;flex:0 0 auto}
+  /* 三条筛选统一命名：团队筛选 / 归属筛选 / 日期筛选（同样的条样式） */
+  .filter-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
+  .filter-bar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px;flex:0 0 auto}
+  /* 团队筛选 chip：带团队色圆点图标，当前团队用莫兰迪虚线选中态 */
+  .team-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 9px;border:1px solid #e0d5c6;border-radius:7px;background:#fff;color:#6b5b4b;cursor:pointer;white-space:nowrap}
+  .team-chip .tdot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
+  .team-chip.t1 .tdot{background:#e74c3c}
+  .team-chip.t2 .tdot{background:#6e8090}
+  .team-chip.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
+  .team-chip:active{transform:scale(.92)}
   .date-scroll{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-width:0;padding-bottom:4px}
   .dchip{font-size:11px;padding:4px 9px;border:1px solid #e0d5c6;border-radius:7px;background:#fff;color:#6b5b4b;cursor:pointer;white-space:nowrap;flex:0 0 auto}
   .dchip.on{background:#3a2416;border-color:#3a2416;color:#fff;font-weight:700}
@@ -115,14 +120,19 @@
       <h2>📋 团队{{ team }}对账单 <span style="font-size:11px;color:#999;font-weight:400">（核对后截图发团队，确认后转款）</span></h2>
       <div class="tools-btns">
         <a class="btn back-fin" href="/finance">← 返回财务</a>
-        <a class="btn" href="/finance/team-sheet/{{ 2 if team==1 else 1 }}">切换团队{{ 2 if team==1 else 1 }}</a>
         <button class="btn primary" onclick="window.print()">🖨 打印/截图</button>
       </div>
     </div>
-    <!-- 归属人筛选（简略表机制）：点徽标只看这人、再点看全部 -->
-    <div class="owner-bar" id="ownerBar"><span class="lbl">归属筛选</span><span id="ownerChips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span></div>
-    <!-- 日期：一排横向滑动，最近在最前 -->
-    <div class="datebar"><span class="lbl">对账日期</span><span class="date-scroll" id="dateChips"></span></div>
+    <!-- 团队筛选：两个团队并排，带各自色圆点图标；点另一个团队切换过去 -->
+    <div class="filter-bar" id="teamFilterBar">
+      <span class="lbl">团队筛选</span>
+      <button type="button" class="team-chip t1{{ ' on' if team==1 else '' }}" onclick="setSheetTeamFilter(1)"><span class="tdot"></span>团队1</button>
+      <button type="button" class="team-chip t2{{ ' on' if team==2 else '' }}" onclick="setSheetTeamFilter(2)"><span class="tdot"></span>团队2</button>
+    </div>
+    <!-- 归属筛选：点徽标只看这人、再点看全部 -->
+    <div class="filter-bar" id="ownerBar"><span class="lbl">归属筛选</span><span id="ownerChips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span></div>
+    <!-- 日期筛选：一排横向滑动，最近在最前 -->
+    <div class="filter-bar" id="dateBar"><span class="lbl">日期筛选</span><span class="date-scroll" id="dateChips"></span></div>
     <div class="datehint">点日期切换（只列有单的日期）；可多选。点客户名看原始录入。截图/打印时这些工具会自动隐藏。</div>
   </div>
 
