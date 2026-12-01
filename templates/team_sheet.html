@@ -247,19 +247,27 @@ async function loadSheet(){
   ownerFilter = '';   // 换日期后复位归属筛选
   renderOwnerChips(window._owners);
   document.getElementById('mDate').textContent = (d.dates||[]).join('、') + (d.fallback?'（当天没单，显示最近有单日）':'');
-  document.getElementById('mN').textContent = d.n||0;
-  document.getElementById('mUnits').textContent = allItems.reduce((s,i)=>s+(Number(i.units)||0),0);
   document.getElementById('mNow').textContent = fmtNow();
-  document.getElementById('sTotal').textContent = money(d.total);
-  document.getElementById('sWait').textContent = money(d.unsettled);
-  document.getElementById('sDone').textContent = money(Number(d.total||0)-Number(d.unsettled||0));
   document.getElementById('ruleText').textContent = RULE;
-  renderRows();
+  renderRows();   // 合计/单数/份数都在 renderRows 里按当前筛选算，筛选后跟着变
+}
+
+// 合计/单数/份数按"当前显示的 items"算（筛选归属后跟着变），口径=逐单 amt 求和（与后端 team-summary 同源）
+function renderStats(items){
+  const total = items.reduce((s,i)=>s+Number(i.amt||0),0);
+  const wait  = items.filter(i=>!i.settled).reduce((s,i)=>s+Number(i.amt||0),0);
+  const units = items.reduce((s,i)=>s+(Number(i.units)||0),0);
+  document.getElementById('mN').textContent = items.length;
+  document.getElementById('mUnits').textContent = units;
+  document.getElementById('sTotal').textContent = money(total);
+  document.getElementById('sWait').textContent = money(wait);
+  document.getElementById('sDone').textContent = money(total-wait);
 }
 
 function renderRows(){
   const tbody = document.getElementById('tbody');
   const items = ownerFilter ? allItems.filter(i=>String(i.owner||'0')===ownerFilter) : allItems;
+  renderStats(items);   // ⭐ 每次渲染都重算合计：筛选后应付合计/待结/单数/份数同步变化
   if(!items.length){
     tbody.innerHTML='<tr><td colspan="5" class="empty">'+(ownerFilter?'该归属人在这几天没有团队'+TEAM+'的订单':'所选日期没有团队'+TEAM+'的订单')+'</td></tr>';
     return;

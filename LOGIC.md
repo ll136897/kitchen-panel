@@ -352,6 +352,7 @@
   - ⭐⭐ **对账明细展示口径（2026-12-01 用户定稿，对账单+应付页两处都要）**：
     - **日期条**：一排横向滑动（date-scroll, white-space:nowrap + overflow-x:auto），最近在最前，不再 wrap 成多行。
     - **归属筛选**：切换团队旁加归属徽标，**复用简略表机制**（.obd 点一下只看这人、再点看全部 + 全部按钮）；数据源 team-sheet 返回的 owners，本地按 item.owner 过滤（不重查后端）。换日期后筛选复位。
+    - ⭐ **筛选后合计必须跟着变（2026-12-01 用户报「筛选后应付合计没变化」）**：合计/待结/已结/单数/份数**不能只用后端 d.total 算一次**（那是全量），抽 `renderStats(items)` 按"当前筛选后的 items"本地求和，`renderRows()` 每次都调（toggleOwner/全部/换日期都走它）。口径=逐单 amt 求和（与后端同源：团队1搭建+配送、团队2装备+搭建）。实测团队1全量17单¥1790→筛刘11单¥1190（=刘那11单amt之和）→取消回¥1790，PASS。
     - **团队1搭建配送一体**：费用只写一行「搭建配送 ¥amt」（amt=outsource+fuel），不再单列全是0的配送费；团队2仍「装备+搭建 ¥outsource」。
     - **两关键要素必显**：①「几单」= units（outsource.qty，套餐份数口径，与切配/搭建同口径，公共函数 _team_payable_parts 第4返回值）；②地址=orders.address。对账单有独立列，应付页明细每单 small 里带。
     - **点客户名弹原单**：两处都做。数据来自接口的 raw(own_raw_block 切本单段)+raw_changes(calc_raw_changes 标改动)，口径同简略表 showRaw；对账页 raw-mask/raw-sheet，应付页 rawfin-mask/rawfin-sheet。
