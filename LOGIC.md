@@ -11,6 +11,12 @@
 
 ## 全局交互铁律（2026-12-01 用户定为「所有页面都要遵守的底层规则」）
 
+- ⭐⭐ **视觉统一：多用莫兰迪色系（2026-12-01 用户定：「各种设计中尽量多用莫兰迪色系来设计，统一风格」）**：
+  - 项目莫兰迪色板：团队2蓝灰 `#6e8090`（边界 `#5a6b7a`）、灰褐 `#a8998a`、暖灰底 `#efe7dc`/`#faf6ef`、文字棕 `#3a2416`。新增 UI 元素**优先从这套里取色**，避免鲜红/鲜绿/亮蓝等高饱和色打破统一感（团队1红 `#e74c3c` 是既定身份色，保留）。
+  - ⭐ **筛选选中态 = 莫兰迪灰褐虚线下划线**（2026-12-01 用户否掉「粗描边+✓角标」后定稿）：`text-decoration:underline dashed #a8998a; text-decoration-thickness:2px; text-underline-offset:3px; font-weight:800`，**保留原色**（团队1红/团队2蓝灰/归属橙蓝不变）。已统一三处：finance 结算卡片团队筛选 `.settle-teamfilter .sign-chip.on`、对账页归属 `.obd.on`（team_sheet.html）、简略表归属+团队 `.board-meta .obd.on`/`.team-toggle.on`（prep.html）。**禁止再用粗描边 box-shadow 或 ✓ 角标做选中态**（用户嫌丑）。
+  - 实测（headless computed）：团队2选中背景仍 `rgb(110,128,144)`（原色），下方莫兰迪灰褐 `rgb(168,153,138)` 2px 虚线。
+  - ⚠️ 注意：其他页面仍有零星高饱和按钮色（如 topbar 结算提醒的鲜绿「已完成结算」`btn-primary`）——属既有业务语义色，未擅自改；后续做视觉统一时优先收拢到莫兰迪色板。
+
 - ⭐⭐ **所有弹层必须支持「点框外任意位置关闭」+ 有关闭按钮**（用户原话：「所有弹出页面除了有关闭按钮，还支持框外任意一点关闭，这是所有页面都要遵守的底层规则」）：
   - **统一写法**：全屏遮罩弹层（最外层 `position:fixed;inset:0` 的 div）加 `onclick="if(event.target===this)closeXxx()"`——`event.target===this` 确保点内容区不误关、只点遮罩关。独立遮罩层（如 rawMask）直接 `onclick="closeXxx()"`。
   - **已覆盖清单**：finance 的 kpiModal/pfModal/sheetModal/日期弹层(settleDateMask)/rawfinMask；prep 的 osMask/rawMask；dashboard/index/orders 的 prepModal；order_detail 的 rawModal；analytics 的 anModal；menu 的 cateringModal；orders 的 returnModal；topbar 的 settleRemindPop；team_sheet 的 rawMask。

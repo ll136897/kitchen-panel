@@ -18,10 +18,9 @@
   .btn.primary{background:var(--tone);color:#fff;border-color:var(--tone)}
   /* 归属徽标=筛选开关（简略表机制：点一下只看这人、再点看全部） */
   .obd{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;margin-left:0}
-  /* 选中【原色保留+粗描边+✓角标】（用户定：颜色不变但要明显看出选中）；点击 scale 按压 */
-  .obd{position:relative}
-  .obd.on{box-shadow:0 0 0 3px #2b3a4a;font-weight:800}
-  .obd.on:after{content:'✓';position:absolute;top:-7px;right:-6px;background:#3a2416;color:#fff;font-size:9px;line-height:1;border-radius:50%;width:14px;height:14px;display:flex;align-items:center;justify-content:center}
+  /* 选中【原色保留+莫兰迪灰褐虚线下划线】（统一莫兰迪风格）
+  .obd.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
+  /* 选中角标已移除：改用莫兰迪虚线 */
   .obd:active{transform:scale(.9)}
   .owner-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
   .owner-bar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}

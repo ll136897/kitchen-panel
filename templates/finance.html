@@ -39,13 +39,13 @@
   .settle-datechip:active{transform:scale(.92)}
   .settle-datebtn{font-size:11px;padding:4px 9px;border-radius:7px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;font-weight:700;cursor:pointer;white-space:nowrap}
   .settle-note{font-size:11px;color:#999;margin:-4px 0 10px}
-  /* 结算卡片团队筛选：选中原色保留+粗描边+✓角标（不改颜色） */
+  /* 结算卡片团队筛选：选中=莫兰迪灰褐虚线下划线、保留原色（统一莫兰迪风格） */
   .settle-teamfilter{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding-top:9px;border-top:1px dashed #e8e0d4}
   .settle-teamfilter .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
   .settle-teamfilter .tf-hint{font-size:10px;color:#b0a08c;margin-left:auto}
-  .settle-teamfilter .sign-chip{position:relative;flex:0 0 auto}
-  .settle-teamfilter .sign-chip.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
-  .settle-teamfilter .sign-chip.on:after{content:'✓';position:absolute;top:-6px;right:-5px;background:#3a2416;color:#fff;font-size:9px;line-height:1;border-radius:50%;width:13px;height:13px;display:flex;align-items:center;justify-content:center}
+  .settle-teamfilter .sign-chip{flex:0 0 auto}
+  .settle-teamfilter .sign-chip.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
+  /* 选中角标已移除：改用莫兰迪虚线 */
   .settle-teamfilter .sign-chip.t1{background:#e74c3c;color:#fff;border-color:#c0392b}
   .settle-teamfilter .sign-chip.t2{background:#6e8090;color:#fff;border-color:#5a6b7a}
   .settle-owners{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}

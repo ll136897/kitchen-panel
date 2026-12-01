@@ -301,7 +301,7 @@
   .board-meta .obd:focus-visible{outline:2px solid #2d6cdf;outline-offset:1px}
   /* ⭐ 2026-12-01 用户定：筛选选中【不改颜色】，只加外圈描边+加粗，保留归属原色（橙/蓝/灰）。
      点击反馈用 scale 按压（:active），选中靠描边，颜色始终是可辨识的归属色。 */
-  .board-meta .obd.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
+  .board-meta .obd.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
   .board-meta .obd:active{transform:scale(.9)}
   /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个徽标，**直接复用归属徽标 .obd 的结构和尺寸**
      （11px 字号 / padding 0 5px / margin-left 2px / 圆点，与 .board-meta .obd 完全同一套规则），
@@ -317,7 +317,7 @@
   .board-meta .obd.t1 .obd-dot,.board-meta .obd.t2 .obd-dot{background:#fff}
   /* ⭐ 团队徽标选中态（2026-12-01 用户定）：不改团队颜色——t1 始终红、t2 始终蓝灰；
      选中只加外圈描边+加粗（放 t1/t2 之后确保 box-shadow 不被覆盖），点击 scale 按压反馈。 */
-  .board-meta .obd.team-toggle.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
+  .board-meta .obd.team-toggle.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（served 状态在订单页切换，简略表只读展示） */
