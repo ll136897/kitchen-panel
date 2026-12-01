@@ -33,7 +33,7 @@
   .settle-body.open{display:block}
   .settle-datebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#faf6ef;border-radius:10px;padding:9px 11px;margin-bottom:12px;min-width:0}
   .settle-datelbl{font-size:12px;font-weight:700;color:#7a5a44;white-space:nowrap}
-  .settle-dates{display:flex;gap:5px;flex-wrap:wrap;flex:1 1 160px;min-width:0}
+  .settle-dates{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;flex:1 1 160px;min-width:0;padding-bottom:3px}
   .settle-datechip{font-size:11px;padding:3px 8px;border-radius:7px;background:#fff;border:1px solid #e6dccd;color:#6b5b4b;white-space:nowrap}
   .settle-datechip.on{background:#3a2416;border-color:#3a2416;color:#fff;font-weight:700}
   .settle-datebtn{font-size:11px;padding:4px 9px;border-radius:7px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;font-weight:700;cursor:pointer;white-space:nowrap}
@@ -44,7 +44,8 @@
   .settle-owner-name{font-weight:800;font-size:14px;color:#3a2416;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .settle-owner-sum{font-size:13px;font-weight:800;color:#b3261e;white-space:nowrap;flex:0 0 auto}
   .settle-owner-rows{padding:4px 12px 8px}
-  .settle-team{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;row-gap:4px;align-items:center;padding:9px 0;border-bottom:1px dashed #eee}
+  .settle-team{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;row-gap:4px;align-items:center;padding:9px 6px;margin:0 -6px;border-bottom:1px dashed #eee;border-radius:8px;cursor:pointer;transition:background .15s}
+  .settle-team:hover{background:#faf6ef}
   .settle-team:last-child{border-bottom:none}
   .settle-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
   .settle-team-name{grid-column:1;grid-row:1;font-size:12px;font-weight:700;color:#5a4a3a;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -70,7 +71,6 @@
   .settle-item-edit{font-size:10px;padding:3px 8px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;border-radius:6px;cursor:pointer;white-space:nowrap}
   .settle-num{grid-column:2;grid-row:1;font-size:15px;font-weight:800;color:#3a2416;white-space:nowrap;text-align:right;cursor:pointer;border-bottom:1px dashed #b3261e}
   .settle-num:hover{color:#b3261e}
-  .settle-team-state.st-clickable{cursor:pointer;border-bottom:1px dashed #b3261e}
   .cust-lnk{cursor:pointer;border-bottom:1px dashed #b9a998;color:#3a2416}
   .cust-lnk:hover{color:#b3261e}
   /* 应付页点客户名弹原始录入（口径同简略表） */
@@ -2032,14 +2032,14 @@ function loadSettleCard(){
       const row=(t,a,label,sub)=>{
         if(!a.n) return '';
         const settled=!a.unsettled;
-        // ⭐ 2026-12-01 用户定：核对是低频操作，明细不铺在主页面——
-        //    金额/单数只是"可点的统计数字"，点一下才弹窗看逐单（复用 kpiModal，和点KPI数字下钻同一体验）。
-        return '<div class="settle-team">'+
+        // ⭐ 2026-12-01 用户定：核对明细是高频——整个团队行任意位置都能点开明细，
+        //    不再要求精确点到金额或"N笔待结"小字；只有"结清"按钮 stopPropagation 单独处理。
+        return `<div class="settle-team" onclick="openSettleDetail('${id}','${t}')" title="点这一行看这 ${a.n} 单的逐单明细">`+
           '<span class="settle-dot '+t+'"></span>'+
           '<span class="settle-team-name">团队'+t+' <small>'+sub+'</small></span>'+
-          `<span class="settle-num" onclick="openSettleDetail('${id}','${t}')" title="点一下看这 ${a.n} 单各自的金额">¥${Number(a.amt||0).toFixed(2)}</span>`+
-          '<span class="settle-team-state '+(settled?'done':'wait')+(settled?'':' st-clickable')+'"'+(settled?'':' onclick="openSettleDetail(\''+id+'\',\''+t+'\')" title="点一下看这 '+a.unsettled+' 笔待结明细"')+'>'+(settled?'已结':a.unsettled+'笔待结')+'</span>'+
-          `<button class="settle-team-btn${settled?' undo':''}" onclick="settleTeam(${t},${settled?0:1},'${id}')">${settled?'撤销':'结清'}</button>`+
+          `<span class="settle-num">¥${Number(a.amt||0).toFixed(2)}</span>`+
+          `<span class="settle-team-state ${settled?'done':'wait'}">${settled?'已结':a.unsettled+'笔待结'}</span>`+
+          `<button class="settle-team-btn${settled?' undo':''}" onclick="event.stopPropagation();settleTeam(${t},${settled?0:1},'${id}')">${settled?'撤销':'结清'}</button>`+
         '</div>';
       };
       h+='<div class="settle-owner">'+
