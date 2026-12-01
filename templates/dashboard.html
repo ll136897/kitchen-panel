@@ -903,6 +903,10 @@ fetch('/api/backup/status').then(function(r){return r.json();}).then(function(d)
   }
 }).catch(function(){});
 autoSync(loadDash, 60000);
+// ⭐ 全局交互铁律：所有弹层支持 Esc/返回键关闭
+document.addEventListener('keydown', function(e){
+  var p=document.getElementById('prepModal'); if(e.key==='Escape' && p && p.classList.contains('show')) closePrepModal();
+});
 </script>
 <!-- 备餐表核对弹窗：粘贴解析后点「查看备餐表」弹出，原样展示备餐页最终那张表 -->
 <div class="prep-modal-mask" id="prepModal" onclick="if(event.target===this)closePrepModal()">

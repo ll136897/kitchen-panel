@@ -17,6 +17,13 @@
   - **settleRemindPop 特例**：点框外 = `closeSettleRemind(false)`（稍后处理），**绝不能当作「已完成结算」**——那个语义只在用户明确点「✅已完成结算」按钮时触发，避免误转款状态。
   - **popover 浮层**（range-menu/rawPop）用 document 级 click 监听 + `contains(e.target)` 排除内部，已有机制，不要再套全屏那套。
   - ⚠️ 新增任何弹层时**必须同时给关闭按钮和框外关闭**，否则违反本条。
+- ⭐⭐ **所有弹层必须支持「返回功能」= Esc 键关闭（2026-12-01 用户定为底层规则，已全项目审计补齐）**：
+  - **三种关闭方式缺一不可**：①关闭按钮（✕）②点框外 ③**Esc/返回键**。手机浏览器一般没有 Esc 键，但返回结果=关弹层，靠的是「框外点」+「顶栏←返回」；有键盘/安卓机的 Esc 走本条监听。
+  - **统一写法**：`document.addEventListener('keydown', e=>{ if(e.key==='Escape' && 弹层可见) closeXxx(); })`；关闭函数全局可见，**必须先判断弹层可见再关**（避免没开时误触发）。多个弹层共存时按层级逐个判断、`return` 防重复。
+  - **已覆盖清单（2026-12-01 审计结果）**：finance 的 kpiModal/pfModal/sheetModal/rawfin（新加）、日期弹层/rawPop/range-menu（原有）；analytics anModal、menu cateringModal、orders returnModal/prepModal、dashboard/index prepModal（新加）；topbar settleRemindPop（新加）；prep osSheet/rawSheet、order_detail rawModal（原有）。
+  - **settleRemindPop 特例**：Esc = `closeSettleRemind(false)`（稍后处理），**绝不结清**，同框外规则。
+  - **系统返回键（手机物理返回）说明**：项目已有「页面内返回键=系统返回键」规则（见后文 2026-11-15 条）用 `popstate` 管**视图下钻**（prep focusOid / orders groupField）。弹层**不做 pushState 拦截系统返回键**——那会和视图下钻的两个 popstate 处理器打架、且没 pushState 时按系统返回浏览器已直接离页、关弹层无意义。弹层的"返回体验"由 Esc + 框外点 + 顶栏返回三者覆盖。
+  - 实测（headless 派发 Escape）：finance 的 kpiModal/pfModal/sheetModal 按 Esc 全部关闭✅。
 - ⭐ **日期条一律一排横向滑动**：凡展示"多个日期"的地方（结算卡片 `.settle-dates`、改日期弹层、对账页 `.date-scroll`），统一 `flex-wrap:nowrap + overflow-x:auto`（最近在前），禁止 wrap 成多行撑版面。
 
 ## 一、套餐名称简略显示

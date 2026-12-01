@@ -868,6 +868,10 @@ async function doBackup(){const b=event.target;if(!confirm('备份会先把云�
 // （原来这里缺少初始调用，导致菜单页打开是空白、必须手动点「刷新」才显示）
 loadMenu();
 autoSync(loadMenu, 60000);
+// ⭐ 全局交互铁律：所有弹层支持 Esc/返回键关闭
+document.addEventListener('keydown', function(e){
+  var m=document.getElementById('cateringModal'); if(e.key==='Escape' && m && m.style.display!=='none') closeCatering();
+});
 </script>
 </body>
 </html>

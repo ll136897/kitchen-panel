@@ -447,6 +447,10 @@ function drillPhone(ph){
 
 loadAn();
 autoSync(loadAn, 60000);
+// ⭐ 全局交互铁律：所有弹层支持 Esc/返回键关闭
+document.addEventListener('keydown', function(e){
+  var m=document.getElementById('anModal'); if(e.key==='Escape' && m && m.style.display!=='none') closeAnSheet();
+});
 </script>
 </body>
 </html>

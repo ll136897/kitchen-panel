@@ -1241,6 +1241,12 @@ async function openPrepModal(id){
   }
 }
 function closePrepModal(){ document.getElementById('prepModal').classList.remove('show'); }
+// ⭐ 全局交互铁律：所有弹层支持 Esc/返回键关闭
+document.addEventListener('keydown', function(e){
+  if(e.key !== 'Escape') return;
+  var p=document.getElementById('prepModal'); if(p && p.classList.contains('show')){ closePrepModal(); return; }
+  var r=document.getElementById('returnModal'); if(r && r.style.display!=='none'){ closeReturn(); return; }
+});
 </script>
 <!-- 备餐表核对弹窗：订单列表页点「🍱 备餐核对」弹出，原地核对不跳走 -->
 <div class="prep-modal-mask" id="prepModal" onclick="if(event.target===this)closePrepModal()">

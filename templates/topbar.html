@@ -151,5 +151,10 @@ window.autoSync = function(fn, ms){
   setTimeout(maybeSettleRemind, 1200);
   setInterval(maybeSettleRemind, 600000);
 })();
+// ⭐ 全局交互铁律：结算提醒弹层支持 Esc/返回键关闭（=稍后处理，绝不结清）
+document.addEventListener('keydown', function(e){
+  var p=document.getElementById('settleRemindPop');
+  if(e.key==='Escape' && p && p.style.display!=='none' && window.closeSettleRemind) window.closeSettleRemind(false);
+});
 </script>
 

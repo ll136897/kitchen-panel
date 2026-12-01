@@ -379,6 +379,10 @@ function loadSample(){
 }
 
 async function doBackup(){const b=event.target;if(!confirm('备份会先把云端已有的订单合并进来（不会丢单），再把当前数据推上去。确定现在备份？'))return;b.textContent='⏳ 备份中...';b.disabled=true;try{const r=await fetch('/api/backup',{method:'POST'});const d=await r.json();if(d.ok){b.textContent='✅ 已备份';setTimeout(()=>{b.textContent='💾 备份';b.disabled=false},2000)}else{alert(d.msg||'备份失败');b.textContent='💾 备份';b.disabled=false}}catch(e){alert('备份失败：网络错误');b.textContent='💾 备份';b.disabled=false}}
+// ⭐ 全局交互铁律：所有弹层支持 Esc/返回键关闭
+document.addEventListener('keydown', function(e){
+  var p=document.getElementById('prepModal'); if(e.key==='Escape' && p && p.classList.contains('show')) closePrepModal();
+});
 </script>
 <style>
   .prep-modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;overflow:auto;padding:24px 12px}
