@@ -147,9 +147,10 @@ window.autoSync = function(fn, ms){
       }).catch(function(){});
     }
   };
-  // 进页面就查一次；21点后每隔 10 分钟再查（跨界面：任何页面切过来都会触发）
-  setTimeout(maybeSettleRemind, 1200);
-  setInterval(maybeSettleRemind, 600000);
+  // ⭐ 2026-12-01 用户定：取消全页面自动弹提示（21点结算提醒不再自动弹出）。
+  //   弹层代码与 closeSettleRemind 保留（如需恢复，取消下面注释即可）；财务页结算卡片照常可用。
+  // setTimeout(maybeSettleRemind, 1200);
+  // setInterval(maybeSettleRemind, 600000);
 })();
 // ⭐ 全局交互铁律：结算提醒弹层支持 Esc/返回键关闭（=稍后处理，绝不结清）
 document.addEventListener('keydown', function(e){

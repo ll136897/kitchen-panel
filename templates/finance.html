@@ -1589,9 +1589,6 @@ function openTeamSheet(team, ownerId){
   const f=document.getElementById("sheetFrame");
   const t=document.getElementById("sheetModalTitle");
   if(!m||!f) return;
-  // ⭐ 先收起21点结算提醒（只隐藏、不结清）——它 z-index 更高压在对账单上，关掉对账单后像"顶部残留界面"
-  try{ if(window.closeSettleRemind) window.closeSettleRemind(false); }catch(e){}
-  const _sp=document.getElementById("settleRemindPop"); if(_sp) _sp.style.display="none";
   const who = ownerId ? (' · '+((typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(ownerId))?.name||'归属'+ownerId)) : '';
   t.textContent="团队"+team+"对账单"+who+" · 核对后截图发团队";
   // 带上归属参数：对账单按该归属人筛（明细统一在对账单，主页面只看汇总）

@@ -426,7 +426,7 @@
     - ⚠️ 通用坑：**CSS 属性值里禁止塞另一个属性**（`background:'色;color:色'` 会整条失效）——多属性要用多个 `.style.x=` 或直接切 class。
 
 - **自选结算日期**：`settleDates` + 「📅选天」弹层（近14天多选）；不选=默认当天、**当天没单自动回退最近有单日**（后端 `dates` 参数空时的 fallback 逻辑，返回 `fallback:true`）。`POST /api/finance/team-settle` 支持 `dates`（逗号分隔多选）+ `by`（归属），批量只翻状态不改金额。
-- **21点跨界面提醒**：注入 `templates/topbar.html`（所有页面 include），21:00 后任意页面弹「今日团队费用结算提醒」，显示**当前归属人**团队1/团队2应付+合计；**关闭弹窗 = 默认完成今日结算**（调 `POST /api/finance/team-settle/done`，把该归属人当天未结单全标已结）；每天只弹一次（localStorage `settleRemindDone=日期`），两个按钮「稍后处理」(也记已弹过) /「✅已完成结算」(顺带结清)。金额口径和结算条共用 `/api/finance/team-summary` 同一真相源。
+- ~~**21点跨界面提醒**~~ **【2026-12-01 用户定：取消全页面自动弹提示，已停用的功能，勿当作现行逻辑】**：原设计=注入 `templates/topbar.html`，21:00 后任意页面自动弹「今日团队费用结算提醒」，显示当前归属人团队1/团队2应付+合计，关闭=默认结清（调 `POST /api/finance/team-settle/done`），每天一次（localStorage `settleRemindDone`）。**现已停用**：`topbar.html` 里 `setTimeout(maybeSettleRemind,1200)` / `setInterval(...,600000)` 两行自动触发已注释（弹层 HTML、`maybeSettleRemind`、`closeSettleRemind` 函数保留但不再自动调用，留后路——恢复只需取消注释两行）。`finance.html` 的 `openTeamSheet()` 里"收起提醒"孤儿代码已清。实测：清掉 localStorage 标记后弹层仍 display=none，不再自动弹。**结算核对改用财务页结算卡片 + 对账单，不再靠自动弹窗提醒。**
 - **对账资产**：工作区 `团队结算费用规则-对账版.md`（给团队对齐用，含两团队分工/每单金额表/常见疑问/操作对照），与本节口径一致。
 - ⚠️ 坑：①`app.py` 无全局 `profit` 导入，新增函数里要 `import profit`；②topbar 脚本必须用原生 `fetch`（其它页面没有 finance.html 的 `fetchJSONRetry`）；③sandbox 重跑导致 topbar/API/函数多次重复插入，每次改完 `grep -c` 确认份数、用标记定位删重复尾段。
 
