@@ -46,19 +46,19 @@
   .sumcell .v{font-size:20px;font-weight:800;color:var(--tone);white-space:nowrap}
   .sumcell.main .v{font-size:26px}
   /* 明细表 */
-  .tbl{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
-  .tbl th{text-align:left;font-size:11px;color:#8a7364;font-weight:700;padding:8px 5px;border-bottom:2px solid var(--border-l);white-space:nowrap}
-  .tbl td{padding:9px 5px;border-bottom:1px solid #f2ece3;vertical-align:middle}
+  /* 核心规则：table-layout:fixed 让表格宽度恒等于容器，7列nowrap曾把390px手机撑到434px */
+  .tbl{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:14px;font-size:13px}
+  .tbl th{text-align:left;font-size:11px;color:#8a7364;font-weight:700;padding:8px 4px;border-bottom:2px solid var(--border-l);white-space:nowrap;overflow:hidden}
+  .tbl td{padding:9px 4px;border-bottom:1px solid #f2ece3;vertical-align:middle;overflow:hidden}
   .tbl tr:last-child td{border-bottom:none}
-  .tbl .idx{color:#b9a998;width:20px}
   .tbl .nm{min-width:0}
-  .tbl .nm .cust{color:#3a2416;font-size:13px;font-weight:700;cursor:pointer;border-bottom:1px dashed #b9a998}
+  .tbl .nm .cust{display:block;color:#3a2416;font-size:13px;font-weight:700;cursor:pointer;border-bottom:1px dashed #b9a998;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tbl .nm .cust:hover{color:var(--tone)}
-  .tbl .nm small{display:block;color:#a89884;font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
-  .tbl .date{color:#7a6a5a;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tbl .nm small{display:block;color:#a89884;font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:none}
+  .tbl .date{color:#7a6a5a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
   .tbl .units{text-align:center;white-space:nowrap;font-weight:700;color:#7a5a44}
-  .tbl .split{color:#8a7364;font-size:11px;white-space:nowrap}
   .tbl .amt{text-align:right;font-weight:800;color:#3a2416;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tbl .amt .split2{display:block;font-size:10px;font-weight:400;color:#8a7364;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tbl .st{text-align:center;white-space:nowrap}
   .st-flag{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:700}
   .st-flag.wait{background:#fdecea;color:#b3261e}
@@ -138,16 +138,15 @@
     </div>
 
     <table class="tbl">
+      <colgroup><col style="width:14%"><col style="width:38%"><col style="width:12%"><col style="width:22%"><col style="width:14%"></colgroup>
       <thead><tr>
-        <th style="width:20px">#</th>
         <th>日期</th>
         <th>客户 / 套餐 / 地址</th>
         <th style="text-align:center">几单</th>
-        <th>费用</th>
         <th style="text-align:right">应付</th>
         <th style="text-align:center">状态</th>
       </tr></thead>
-      <tbody id="tbody"><tr><td colspan="7" class="empty">读取中…</td></tr></tbody>
+      <tbody id="tbody"><tr><td colspan="5" class="empty">读取中…</td></tr></tbody>
     </table>
 
     <div class="sheet-foot">
@@ -240,7 +239,7 @@ async function loadSheet(){
   const q = 'team='+TEAM + (selectedDates.length ? ('&dates='+encodeURIComponent(selectedDates.join(','))) : '');
   const d = await jget('/api/finance/team-sheet?'+q);
   if(!d || !d.ok){
-    document.getElementById('tbody').innerHTML='<tr><td colspan="7" class="empty">读取失败，请刷新重试</td></tr>';
+    document.getElementById('tbody').innerHTML='<tr><td colspan="5" class="empty">读取失败，请刷新重试</td></tr>';
     return;
   }
   allItems = d.items || [];
@@ -262,23 +261,21 @@ function renderRows(){
   const tbody = document.getElementById('tbody');
   const items = ownerFilter ? allItems.filter(i=>String(i.owner||'0')===ownerFilter) : allItems;
   if(!items.length){
-    tbody.innerHTML='<tr><td colspan="7" class="empty">'+(ownerFilter?'该归属人在这几天没有团队'+TEAM+'的订单':'所选日期没有团队'+TEAM+'的订单')+'</td></tr>';
+    tbody.innerHTML='<tr><td colspan="5" class="empty">'+(ownerFilter?'该归属人在这几天没有团队'+TEAM+'的订单':'所选日期没有团队'+TEAM+'的订单')+'</td></tr>';
     return;
   }
-  tbody.innerHTML = items.map((it,i)=>{
-    // 团队1搭建配送一体：金额=搭建配送合计；团队2=装备+搭建
-    const fee = TEAM===2 ? ('装备+搭建 '+money(it.outsource)) : ('搭建配送 '+money(it.amt));
+  tbody.innerHTML = items.map(it=>{
+    // 团队1搭建配送一体、团队2装备+搭建；金额已等于应付，下方小字只标口径不重复金额（窄列放得下）
+    const fee = TEAM===2 ? '装备+搭建' : '搭建配送';
     const st = it.settled
       ? '<span class="st-flag done">已结</span>'
       : '<span class="st-flag wait">待结</span>';
     return '<tr>'+
-      '<td class="idx">'+(i+1)+'</td>'+
       '<td class="date">'+esc((it.date||'').slice(5))+'</td>'+
       '<td class="nm"><span class="cust" onclick="showRaw('+it.id+')" title="点一下看原始录入">'+esc(it.name||'—')+'</span><small>'+
         esc(it.pkg||'')+(it.addr?(' · '+esc(it.addr)):'')+'</small></td>'+
       '<td class="units">'+(Number(it.units)||0)+'</td>'+
-      '<td class="split">'+fee+'</td>'+
-      '<td class="amt">'+money(it.amt)+'</td>'+
+      '<td class="amt">'+money(it.amt)+'<span class="split2">'+fee+'</span></td>'+
       '<td class="st">'+st+'</td>'+
     '</tr>';
   }).join('');

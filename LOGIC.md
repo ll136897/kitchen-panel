@@ -358,6 +358,12 @@
     - **应付页可点区**：金额(settle-num)+「N笔待结」文字(st-clickable)都是入口，都调 openSettleDetail；弹窗副标题带**统计总数**（单数/共几份/应付/待结），不再只显示合计。
   - ⚠️ 坑：改 CSS 定位别用含关键词的行做锚点（st-clickable 同时在 CSS 和 JS 里，曾把 CSS 行覆盖成 JS）；用行号上下文精确区分。
   - ⚠️ 坑：弹层 HTML 必须放在 kpiModal **完整闭合之后**（曾误插进 kpi-sheet-head 内，父级 display:none 导致弹层永远不显示）——用 div 配对数校验（kpiModal段 div开==div闭）。重建多行区块时每行必须带换行符，否则整段挤成一行。
+  - ⭐⭐ **对账单表格防溢出（2026-12-01 用户报「触发核心规则、溢出」后实测修）**：
+    - 实测（skill web-mobile-overflow-check）：7列全 nowrap 的表格自撑 412px，390px 手机下 `.sheet` 内容区仅 364px → body 390/447 ❌、sheet 364/434 ❌，整页横向溢出；对照组 360/440 判溢出证明探针有效。
+    - **修法**：表格改 `table-layout:fixed` + colgroup 百分比列宽；7列精简为5列（删序号列、费用拆分并入应付列下方小字 `.split2`）；客户名/地址/日期列 `min-width:0 + overflow:hidden + text-overflow:ellipsis`。
+    - 修复后实测 360/390/414 三档 body/sheet/tbl/tblTh 全部 `client==scroll` 零溢出；截图视觉确认内容清晰。费用拆分小字只标口径（「装备+搭建」/「搭建配送」）不重复金额，避免窄列截断。
+    - 应付明细弹窗 `.settle-item`（`minmax(0,1fr) auto auto` + 名称列 ellipsis）实测 340px 下 item 308/308 不溢出，无需改。
+    - ⚠️ table-layout:fixed 的表格 scrollWidth 恒等于自身宽度会「假通过」，必须补**截图视觉确认**列内容没被截得看不清。
   - ⚠️ 坑：app.py 无全局 profit 导入，公共函数 `_team_payable_parts` 内 `import profit`；team 参数非法(3)重定向到1。
 
 - ⭐ **团队2应付标签 =「装备+搭建」（2026-12-01 用户批「应付模块写仅搭建不合理」后定稿）**：
