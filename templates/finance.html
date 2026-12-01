@@ -26,7 +26,7 @@
   #sheetModal .sh-box{background:#fff;border-radius:14px;width:100%;max-width:800px;height:96vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.3)}
   #sheetModal .sh-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 14px;background:#3a2416;color:#fff;flex:0 0 auto}
   #sheetModal .sh-head b{font-size:14px}
-  #sheetModal .sh-head .sh-x{background:rgba(255,255,255,.15);border:none;color:#fff;font-size:16px;font-weight:800;width:32px;height:30px;border-radius:7px;cursor:pointer}
+  #sheetModal .sh-head .sh-x{background:#fff;border:1px solid #cbb9a6;color:#3a2416;font-size:16px;font-weight:800;width:32px;height:30px;border-radius:7px;cursor:pointer}
   #sheetModal iframe{flex:1 1 auto;border:0;width:100%;min-height:0}
   @media (max-width:480px){ #sheetModal{padding:0} #sheetModal .sh-box{height:100vh;border-radius:0;max-width:none} }
   .settle-body{display:none;margin-top:14px}
@@ -1958,12 +1958,24 @@ function openSettleDetail(ownerId, team){
         '<span class="cust-lnk" onclick="openRawFromSettle('+it.id+')" title="点一下看原始录入">'+escHtml(it.name||'—')+'</span>'+
         ' <small>'+(Number(it.units)||0)+'份 · '+split+addr+'</small></span>'+
       '<span class="settle-item-am">¥'+Number(it.amt||0).toFixed(2)+(it.settled?' <small>已结</small>':'')+'</span>'+
+      (it.pay_manual?'<button class="settle-item-edit" style="color:#a85b0b;border-color:#e8b96a" onclick="resetPayableInternal('+it.id+')" title="这单应付被手改过，点一下恢复系统自动算的金额">复原</button>':'')+
       '<button class="settle-item-edit" onclick="closeKpi();openPf('+it.id+')" title="改这单的搭建费/配送费">改</button>'+
     '</div>';
   }).join('') : '<div class="muted" style="padding:16px;text-align:center">没有明细</div>';
   document.getElementById('kpiModal').style.display='flex';
 }
 
+// 内部明细弹窗：把手改过的团队应付恢复成系统自动值（外部对账单不显示此入口，避免截图看到改动痕迹）
+function resetPayableInternal(oid){
+  if(!confirm('恢复这单系统自动算的应付金额？')) return;
+  fetch('/api/finance/order/'+oid+'/cost/clear', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({kind:'team_payable'})
+  }).then(r=>r.json()).then(d=>{
+    if(!d.ok) throw new Error(d.msg||'恢复失败');
+    showRefreshToast(); loadSettleCard(); closeKpi();
+  }).catch(e=>alert(e.message||'网络错误'));
+}
 // 应付页点客户名 → 弹原始录入（数据来自 team-summary 的 raw/raw_changes）
 function openRawFromSettle(oid){
   let it=null;

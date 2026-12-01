@@ -357,7 +357,9 @@
     - **两关键要素必显**：①「几单」= units（outsource.qty，套餐份数口径，与切配/搭建同口径，公共函数 _team_payable_parts 第4返回值）；②地址=orders.address。对账单有独立列，应付页明细每单 small 里带。
     - **点客户名弹原单**：两处都做。数据来自接口的 raw(own_raw_block 切本单段)+raw_changes(calc_raw_changes 标改动)，口径同简略表 showRaw；对账页 raw-mask/raw-sheet，应付页 rawfin-mask/rawfin-sheet。
     - **应付页可点区**：金额(settle-num)+「N笔待结」文字(st-clickable)都是入口，都调 openSettleDetail；弹窗副标题带**统计总数**（单数/共几份/应付/待结），不再只显示合计。
-    - ⭐ **每单应付金额可直接编辑（2026-12-01 用户定稿）**：对账单应付列是 input（回车/失焦保存），手改标「✏️改」、点它恢复自动。数据存 `order_costs` 的新 kind `team_payable`（覆盖项），**只影响团队应付、不碰成本科目**——`_team_payable_parts` 优先读它（存在即用它当 amt，返回第5值 manual），team-summary/team-sheet 两接口 items 带 pay_manual。⚠️ 绝不写进 outsource/fuel：那会污染成本弹窗搭建/配送费（口径唯一铁律）。保存/恢复都重拉 team-sheet 刷新合计。实测 #497 改100→555.55：sheet amt/合计、summary 应付同步变2245.55，成本弹窗仍100/0不受影响，清除后完全恢复。
+    - ⭐ **每单应付金额可直接编辑（2026-12-01 用户定稿）**：对账单应付列是 input（回车/失焦保存）。数据存 `order_costs` 的新 kind `team_payable`（覆盖项），**只影响团队应付、不碰成本科目**——`_team_payable_parts` 优先读它（存在即用它当 amt，返回第5值 manual），team-summary/team-sheet 两接口 items 带 pay_manual。⚠️ 绝不写进 outsource/fuel：那会污染成本弹窗搭建/配送费（口径唯一铁律）。保存/恢复都重拉 team-sheet 刷新合计。实测 #497 改100→555.55：sheet amt/合计、summary 应付同步变2245.55，成本弹窗仍100/0不受影响，清除后完全恢复。
+    - ⭐⭐ **对外单据不显示改动痕迹（2026-12-01 用户定：「给外面团队看的单据不要显示我改动的痕迹」）**：对账单是截图发外部团队的，**手改过的金额和自动算的显示必须一模一样**——删掉对账单的「✏️改」标记(pay-flag)、去掉 input 的 manual 橙色高亮；编辑能力保留（红框 input 是"可编辑"提示，不暴露是否改过）。**恢复自动的入口移到财务页内部明细弹窗**（`resetPayableInternal`，仅在 `it.pay_manual` 时显示「复原」键），外部截图看不到。铁律：外部单据只呈现结果，不呈现内部操作痕迹。
+    - ⭐ **弹层关闭按钮配色（2026-12-01 用户报「深色背景配深色按钮」）**：`#sheetModal .sh-head` 是深棕 `#3a2416`，关闭键 `.sh-x` 原用 `rgba(255,255,255,.15)` 半透明白底+白字，对比度太低几乎看不见。改为**实心白底 `#fff` + 深棕字 `#3a2416` + 浅边框 `#cbb9a6`**，深色标题栏上醒目。通用原则：深色底上的按钮必须浅底深字（或加深底色高对比），禁止半透明同色系。
   - ⚠️ 坑：改 CSS 定位别用含关键词的行做锚点（st-clickable 同时在 CSS 和 JS 里，曾把 CSS 行覆盖成 JS）；用行号上下文精确区分。
   - ⚠️ 坑：弹层 HTML 必须放在 kpiModal **完整闭合之后**（曾误插进 kpi-sheet-head 内，父级 display:none 导致弹层永远不显示）——用 div 配对数校验（kpiModal段 div开==div闭）。重建多行区块时每行必须带换行符，否则整段挤成一行。
   - ⭐⭐ **对账单表格防溢出（2026-12-01 用户报「触发核心规则、溢出」后实测修）**：
