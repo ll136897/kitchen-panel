@@ -18,8 +18,10 @@
   .btn.primary{background:var(--tone);color:#fff;border-color:var(--tone)}
   /* 归属徽标=筛选开关（简略表机制：点一下只看这人、再点看全部） */
   .obd{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;margin-left:0}
-  /* 选中不改归属颜色，只加外圈描边+加粗；点击 scale 按压反馈 */
-  .obd.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
+  /* 选中【原色保留+粗描边+✓角标】（用户定：颜色不变但要明显看出选中）；点击 scale 按压 */
+  .obd{position:relative}
+  .obd.on{box-shadow:0 0 0 3px #2b3a4a;font-weight:800}
+  .obd.on:after{content:'✓';position:absolute;top:-7px;right:-6px;background:#3a2416;color:#fff;font-size:9px;line-height:1;border-radius:50%;width:14px;height:14px;display:flex;align-items:center;justify-content:center}
   .obd:active{transform:scale(.9)}
   .owner-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
   .owner-bar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
@@ -171,12 +173,20 @@
 
 <script>
 const TEAM = {{ team|int }};
+const URL_OWNER = new URLSearchParams(location.search).get('owner') || '';   // 主页面带入的归属预选
 const EMBED = new URLSearchParams(location.search).get("embed") === "1";
 if(EMBED){ document.body.classList.add("embedded"); }
 const RULE = {{ ('应付口径：团队1 = 搭建配送一体（搭建费+配送费，全流程：取餐、搭建、配送、回收）；配送费按距离档计。' if team==1 else '应付口径：团队2 = 装备+搭建费（自带装备并负责搭建回收；按套餐人数分档收费，外加装备另计）。配送由我们另找人，不计入团队2。')|tojson }};
 let selectedDates = [];   // 空=默认当天/回退
 let availDates = [];      // 有单日期 [{date,n}]
 let ownerFilter = '';     // ''=全部；否则=created_by 字符串（'0'=未标注）
+// 主页面团队筛选切换时调用：对账单是单团队页，切团队=换页面（保留 embed/owner）
+function setSheetTeamFilter(t){
+  const target = String(t||TEAM);
+  if(target === String(TEAM)) return;
+  const ow = URL_OWNER ? ('&owner='+encodeURIComponent(URL_OWNER)) : '';
+  location.href = '/finance/team-sheet/'+target+'?embed=1'+ow;
+}
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -249,7 +259,13 @@ async function loadSheet(){
   }
   allItems = d.items || [];
   window._owners = d.owners || {};
-  ownerFilter = '';   // 换日期后复位归属筛选
+  // 首次用主页面带入的归属预选；之后换日期复位
+  if(!window._ownerInitDone){
+    window._ownerInitDone = true;
+    ownerFilter = (URL_OWNER && window._owners[URL_OWNER]) ? URL_OWNER : '';
+  } else {
+    ownerFilter = '';
+  }
   renderOwnerChips(window._owners);
   document.getElementById('mDate').textContent = (d.dates||[]).join('、') + (d.fallback?'（当天没单，显示最近有单日）':'');
   document.getElementById('mNow').textContent = fmtNow();

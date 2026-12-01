@@ -39,6 +39,15 @@
   .settle-datechip:active{transform:scale(.92)}
   .settle-datebtn{font-size:11px;padding:4px 9px;border-radius:7px;border:1px solid #d9c9b5;background:#fff;color:#7a5a44;font-weight:700;cursor:pointer;white-space:nowrap}
   .settle-note{font-size:11px;color:#999;margin:-4px 0 10px}
+  /* 结算卡片团队筛选：选中原色保留+粗描边+✓角标（不改颜色） */
+  .settle-teamfilter{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding-top:9px;border-top:1px dashed #e8e0d4}
+  .settle-teamfilter .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
+  .settle-teamfilter .tf-hint{font-size:10px;color:#b0a08c;margin-left:auto}
+  .settle-teamfilter .sign-chip{position:relative;flex:0 0 auto}
+  .settle-teamfilter .sign-chip.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
+  .settle-teamfilter .sign-chip.on:after{content:'✓';position:absolute;top:-6px;right:-5px;background:#3a2416;color:#fff;font-size:9px;line-height:1;border-radius:50%;width:13px;height:13px;display:flex;align-items:center;justify-content:center}
+  .settle-teamfilter .sign-chip.t1{background:#e74c3c;color:#fff;border-color:#c0392b}
+  .settle-teamfilter .sign-chip.t2{background:#6e8090;color:#fff;border-color:#5a6b7a}
   .settle-owners{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
   .settle-owner{background:#fff;border:1px solid #e9e0d4;border-radius:11px;overflow:hidden;min-width:0}
   .settle-owner-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:#f7f2ea;border-bottom:1px solid #e9e0d4;min-width:0}
@@ -445,6 +454,14 @@
         <span class="settle-datelbl">结算日期</span>
         <div class="settle-dates" id="settleDatesChips"></div>
         <button class="settle-datebtn" onclick="openSettleDates()" title="一次选多天（日期条上可直接点选单天）">📅 多选</button>
+      </div>
+      <!-- 团队筛选：只看汇总时按团队过滤；明细统一在对账单 -->
+      <div class="settle-teamfilter" id="settleTeamFilter">
+        <span class="lbl">团队</span>
+        <button type="button" class="sign-chip active" data-t="" onclick="setSettleTeamFilter('')">全部</button>
+        <button type="button" class="sign-chip t1" data-t="1" onclick="setSettleTeamFilter('1')">团队1</button>
+        <button type="button" class="sign-chip t2" data-t="2" onclick="setSettleTeamFilter('2')">团队2</button>
+        <span class="tf-hint">明细在对账单看 →</span>
       </div>
       <div class="settle-note" id="settleNote"></div>
       <div class="settle-owners" id="settleOwners"></div>
@@ -1567,13 +1584,16 @@ function closeKpi(){
 }
 
 // ===== 团队对账弹层（高频核对：弹出 iframe 对账页，主页面版面不变） =====
-function openTeamSheet(team){
+function openTeamSheet(team, ownerId){
   const m=document.getElementById("sheetModal");
   const f=document.getElementById("sheetFrame");
   const t=document.getElementById("sheetModalTitle");
   if(!m||!f) return;
-  t.textContent="团队"+team+"对账单 · 核对后截图发团队";
-  f.src="/finance/team-sheet/"+team+"?embed=1";
+  const who = ownerId ? (' · '+((typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(ownerId))?.name||'归属'+ownerId)) : '';
+  t.textContent="团队"+team+"对账单"+who+" · 核对后截图发团队";
+  // 带上归属参数：对账单按该归属人筛（明细统一在对账单，主页面只看汇总）
+  const ow = ownerId ? ('&owner='+encodeURIComponent(ownerId)) : '';
+  f.src="/finance/team-sheet/"+team+"?embed=1"+ow;
   m.classList.add("open");
 }
 function closeTeamSheet(){
@@ -1937,6 +1957,18 @@ function gotoCostCfg(target){
 let settleDates = [];   // 空=默认当天(没单回退上一天)
 let settleOpen = false;
 let settleData = null;
+let settleTeamFilter = '';   // ''=全部团队；'1'/'2'=只看该团队汇总（明细仍进对账单）
+function setSettleTeamFilter(t){
+  settleTeamFilter = t;
+  const bar=document.getElementById('settleTeamFilter');
+  if(bar) bar.querySelectorAll('.sign-chip').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  renderSettleOwners();   // 只重渲染汇总，不重新取数
+  // 同步对账单的团队筛选（若已打开）
+  const f=document.getElementById('sheetFrame');
+  if(f && f.contentWindow && f.contentWindow.setSheetTeamFilter){
+    try{ f.contentWindow.setSheetTeamFilter(t||''); }catch(e){}
+  }
+}
 let settleAvailDates = [];   // 全部有单日期 [{date,n}]，供日期条横滑直接点选
 // ⭐ 结算日期条：直接列出【全部有单日期】一排横滑，点哪天选哪天（不用先点"改日期"才发现只有一天）
 async function loadSettleAvailDates(){
@@ -2047,36 +2079,39 @@ function loadSettleCard(){
     if(head) head.textContent = (d.order_cnt?('待结 ¥'+wait.toFixed(2)+' · '+(d.dates||[]).map(x=>x.slice(5)).join('、')):'今天没有团队单');
     const note=document.getElementById('settleNote');
     if(note) note.textContent = d.fallback ? '当天没有单，已自动显示最近有单的那天' : ((d.dates||[]).length>1?'已合并多天':'');
-    // 归属人分块
-    const box=document.getElementById('settleOwners'); if(!box) return;
-    const name=id=>{ const u=(typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(id)); return u?finShortSign(u):(String(id)==='0'?'未标注':'?'); };
-    let h='';
-    Object.keys(d.per_owner||{}).forEach(id=>{
-      const e=d.per_owner[id], a1=e['1']||{}, a2=e['2']||{};
-      if(!(a1.n||a2.n)) return;
-      const sum=Number(a1.amt||0)+Number(a2.amt||0);
-      const row=(t,a,label,sub)=>{
-        if(!a.n) return '';
-        const settled=!a.unsettled;
-        // ⭐ 2026-12-01 用户定：核对明细是高频——整个团队行任意位置都能点开明细，
-        //    不再要求精确点到金额或"N笔待结"小字；只有"结清"按钮 stopPropagation 单独处理。
-        return `<div class="settle-team" onclick="openSettleDetail('${id}','${t}')" title="点这一行看这 ${a.n} 单的逐单明细">`+
-          '<span class="settle-dot '+t+'"></span>'+
-          '<span class="settle-team-name">团队'+t+' <small>'+sub+'</small></span>'+
-          `<span class="settle-num">¥${Number(a.amt||0).toFixed(2)}</span>`+
-          `<span class="settle-team-state ${settled?'done':'wait'}">${settled?'已结':a.unsettled+'笔待结'}</span>`+
-          `<button class="settle-team-btn${settled?' undo':''}" onclick="event.stopPropagation();settleTeam(${t},${settled?0:1},'${id}')">${settled?'撤销':'结清'}</button>`+
-        '</div>';
-      };
-      h+='<div class="settle-owner">'+
-         '<div class="settle-owner-head"><span class="settle-owner-name">'+name(id)+' · 应付</span><span class="settle-owner-sum">¥'+sum.toFixed(2)+'</span></div>'+
-         '<div class="settle-owner-rows">'+
-           row('1',a1,'搭建+配送','搭建+配送')+
-           row('2',a2,'装备+搭建','装备+搭建')+
-         '</div></div>';
-    });
-    box.innerHTML=h||'<div class="settle-empty">所选日期没有团队单</div>';
+    renderSettleOwners();
   });
+}
+// 结算汇总渲染（按归属分块 + 团队筛选；明细统一进对账单）
+function renderSettleOwners(){
+  const d=settleData; if(!d) return;
+  const box=document.getElementById('settleOwners'); if(!box) return;
+  const name=id=>{ const u=(typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(id)); return u?finShortSign(u):(String(id)==='0'?'未标注':'?'); };
+  const teams = settleTeamFilter ? [settleTeamFilter] : ['1','2'];
+  let h='';
+  Object.keys(d.per_owner||{}).forEach(id=>{
+    const e=d.per_owner[id];
+    const rows=teams.filter(t=>{ const a=e[t]||{}; return a.n; });
+    if(!rows.length) return;
+    // 归属块金额 = 当前选中团队范围之和（团队筛选后跟着变）
+    const sum=rows.reduce((s,t)=>s+Number((e[t]||{}).amt||0),0);
+    const rowHtml=rows.map(t=>{
+      const a=e[t]||{}, settled=!a.unsettled;
+      const sub = t==='2' ? '装备+搭建' : '搭建配送';
+      // 整行可点 → 打开对账单并带上归属/团队筛选（明细统一在对账单）
+      return `<div class="settle-team" onclick="openTeamSheet(${t},'${id}')" title="点这一行 → 对账单看这 ${a.n} 单明细">`+
+        '<span class="settle-dot '+t+'"></span>'+
+        '<span class="settle-team-name">团队'+t+' <small>'+sub+'</small></span>'+
+        `<span class="settle-num">¥${Number(a.amt||0).toFixed(2)}</span>`+
+        `<span class="settle-team-state ${settled?'done':'wait'}">${settled?'已结':a.unsettled+'笔待结'}</span>`+
+        `<button class="settle-team-btn${settled?' undo':''}" onclick="event.stopPropagation();settleTeam(${t},${settled?0:1},'${id}')">${settled?'撤销':'结清'}</button>`+
+      '</div>';
+    }).join('');
+    h+='<div class="settle-owner">'+
+       '<div class="settle-owner-head"><span class="settle-owner-name">'+name(id)+' · 应付</span><span class="settle-owner-sum">¥'+sum.toFixed(2)+'</span></div>'+
+       '<div class="settle-owner-rows">'+rowHtml+'</div></div>';
+  });
+  box.innerHTML=h||'<div class="settle-empty">所选日期/团队没有团队单</div>';
 }
 // 选结算日期：只列【真正有订单的日期】（后端 /api/finance/settle-dates），不再造14个自然日空档。
 // ⭐ 2026-12-01 修：原弹层无遮罩/无关闭键→关不掉；toggle 把 color 塞进 background 值→白底白字像"空白"。
