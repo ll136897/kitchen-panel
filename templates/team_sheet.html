@@ -18,9 +18,9 @@
   .btn.primary{background:var(--tone);color:#fff;border-color:var(--tone)}
   /* 归属徽标=筛选开关（简略表机制：点一下只看这人、再点看全部） */
   .obd{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;margin-left:0}
-  .obd.on{background:#2b3a4a;color:#fff;border-radius:6px;padding:2px 6px;box-shadow:0 0 0 1px #2b3a4a}
-  .obd.on .obd-dot{background:#fff}
-  .obd:active{transform:scale(.94)}
+  /* 选中不改归属颜色，只加外圈描边+加粗；点击 scale 按压反馈 */
+  .obd.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
+  .obd:active{transform:scale(.9)}
   .owner-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e8e0d4}
   .owner-bar .lbl{font-size:12px;color:#8a7364;font-weight:700;margin-right:2px}
   /* 日期：一排横向滑动，最近在最前 */

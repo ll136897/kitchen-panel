@@ -299,24 +299,25 @@
      ⚠️ static/style.css 也有 .obd.who-*（同特异性），这里的 .board-meta .obd.* 才能稳盖住 */
   .board-meta .obd{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
   .board-meta .obd:focus-visible{outline:2px solid #2d6cdf;outline-offset:1px}
-  .board-meta .obd.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
-  .board-meta .obd.on .obd-dot{background:#fff}
-  .board-meta .obd:active{transform:scale(.94)}
+  /* ⭐ 2026-12-01 用户定：筛选选中【不改颜色】，只加外圈描边+加粗，保留归属原色（橙/蓝/灰）。
+     点击反馈用 scale 按压（:active），选中靠描边，颜色始终是可辨识的归属色。 */
+  .board-meta .obd.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
+  .board-meta .obd:active{transform:scale(.9)}
   /* ⭐ 2026-11-29 用户定稿：抬头团队开关=两个徽标，**直接复用归属徽标 .obd 的结构和尺寸**
      （11px 字号 / padding 0 5px / margin-left 2px / 圆点，与 .board-meta .obd 完全同一套规则），
      红底=团队1 / 莫兰迪蓝灰底=团队2（与订单卡同色）；抬头必须保持两排。
-     ⭐ 交互与归属筛选完全统一（单选）：点徽标=只看该团队并高亮 .on（深底白字，见下方覆盖规则），
+     ⭐ 交互与归属筛选完全统一（单选）：点徽标=只看该团队，选中只加外圈描边【不改团队颜色】，
      再点还原看全部；点另一个直接切换。没有"熄灭"状态（旧的双灯模式已弃用） */
   .board-meta .obd.team-toggle{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
   .board-meta .obd.team-toggle:focus-visible{outline:2px solid #2d6cdf;outline-offset:1px}
-  .board-meta .obd.team-toggle:active{transform:scale(.94)}
+  .board-meta .obd.team-toggle:active{transform:scale(.9)}
   .board-meta .obd.t1{background:#e74c3c;color:#fff;border:1px solid #c0392b}
   /* 团队2徽标莫兰迪蓝灰底（2026-11-29 用户定）：与团队2蓝灰卡同色系，团队1保持红底 */
   .board-meta .obd.t2{background:#6e8090;color:#fff;border:1px solid #5a6b7a}
   .board-meta .obd.t1 .obd-dot,.board-meta .obd.t2 .obd-dot{background:#fff}
-  /* 团队徽标选中态 = 归属徽标同款深底（放 t1/t2 之后确保覆盖底色；归属筛选的 .obd.on 在前面会被 t1/t2 盖住） */
-  .board-meta .obd.team-toggle.on{background:#2b3a4a;color:#fff;border-color:#2b3a4a;box-shadow:0 0 0 1px #2b3a4a}
-  .board-meta .obd.team-toggle.on .obd-dot{background:#fff}
+  /* ⭐ 团队徽标选中态（2026-12-01 用户定）：不改团队颜色——t1 始终红、t2 始终蓝灰；
+     选中只加外圈描边+加粗（放 t1/t2 之后确保 box-shadow 不被覆盖），点击 scale 按压反馈。 */
+  .board-meta .obd.team-toggle.on{box-shadow:0 0 0 2px #2b3a4a;font-weight:800}
   /* 筛选中：总单数变成「看全部」入口，虚线提示可点，仍不占额外版面 */
   .bsum-cnt.clr{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:#1a5fb4;-webkit-tap-highlight-color:transparent}
   /* 已出餐：整行灰色区分（served 状态在订单页切换，简略表只读展示） */
