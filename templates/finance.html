@@ -21,7 +21,7 @@
   .sheet-link.t2{background:#6e8090;color:#fff;border-color:#5a6b7a}
   .sheet-link:active{opacity:.85}
   /* 团队对账弹层：全屏 iframe 覆盖，主页面版面不变 */
-  #sheetModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9900;align-items:center;justify-content:center;padding:8px}
+  #sheetModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10050;align-items:center;justify-content:center;padding:8px}
   #sheetModal.open{display:flex}
   #sheetModal .sh-box{background:#fff;border-radius:14px;width:100%;max-width:800px;height:96vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.3)}
   #sheetModal .sh-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 14px;background:#3a2416;color:#fff;flex:0 0 auto}
@@ -1589,6 +1589,9 @@ function openTeamSheet(team, ownerId){
   const f=document.getElementById("sheetFrame");
   const t=document.getElementById("sheetModalTitle");
   if(!m||!f) return;
+  // ⭐ 先收起21点结算提醒（只隐藏、不结清）——它 z-index 更高压在对账单上，关掉对账单后像"顶部残留界面"
+  try{ if(window.closeSettleRemind) window.closeSettleRemind(false); }catch(e){}
+  const _sp=document.getElementById("settleRemindPop"); if(_sp) _sp.style.display="none";
   const who = ownerId ? (' · '+((typeof SIGNERS!=='undefined'?SIGNERS:[]).find(x=>String(x.id)===String(ownerId))?.name||'归属'+ownerId)) : '';
   t.textContent="团队"+team+"对账单"+who+" · 核对后截图发团队";
   // 带上归属参数：对账单按该归属人筛（明细统一在对账单，主页面只看汇总）

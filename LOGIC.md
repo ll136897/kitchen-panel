@@ -21,6 +21,7 @@
   - **统一写法**：全屏遮罩弹层（最外层 `position:fixed;inset:0` 的 div）加 `onclick="if(event.target===this)closeXxx()"`——`event.target===this` 确保点内容区不误关、只点遮罩关。独立遮罩层（如 rawMask）直接 `onclick="closeXxx()"`。
   - **已覆盖清单**：finance 的 kpiModal/pfModal/sheetModal/日期弹层(settleDateMask)/rawfinMask；prep 的 osMask/rawMask；dashboard/index/orders 的 prepModal；order_detail 的 rawModal；analytics 的 anModal；menu 的 cateringModal；orders 的 returnModal；topbar 的 settleRemindPop；team_sheet 的 rawMask。
   - **settleRemindPop 特例**：点框外 = `closeSettleRemind(false)`（稍后处理），**绝不能当作「已完成结算」**——那个语义只在用户明确点「✅已完成结算」按钮时触发，避免误转款状态。
+  - ⭐⭐ **弹层层级与互斥（2026-12-01 用户报「对账单返回后顶部还有关闭残留界面」）**：根因=21点结算提醒 `settleRemindPop`（z10000）比对账弹层 `sheetModal`（原 z9900）高，关掉对账单后提醒还盖在顶部像残留。修法：①`openTeamSheet()` 打开对账页时**先收起结算提醒**（`window.closeSettleRemind(false)` + 兜底直接 `display:none`，只隐藏不结清）；②对账弹层 z-index 提到 10050 高于所有提醒/原单弹层。**铁律：用户主动打开的功能弹层必须盖过自动弹出的提醒层；打开新弹层时先收起无关的自动提醒，避免层级打架和"关闭残留"。**
   - **popover 浮层**（range-menu/rawPop）用 document 级 click 监听 + `contains(e.target)` 排除内部，已有机制，不要再套全屏那套。
   - ⚠️ 新增任何弹层时**必须同时给关闭按钮和框外关闭**，否则违反本条。
 - ⭐⭐ **所有弹层必须支持「返回功能」= Esc 键关闭（2026-12-01 用户定为底层规则，已全项目审计补齐）**：
