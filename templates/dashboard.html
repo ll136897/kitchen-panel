@@ -363,6 +363,28 @@ function parseCurrent(){
   else parseStock();
 }
 
+// ⭐ 2026-12-04：录入框每次改动后自动重新解析（防「改了没点解析→录入改动前的错误订单」）
+//   input 事件覆盖打字/粘贴/删除/清空/示例/OCR 填字所有改动；防抖700ms停手才跑，不打断录入。
+//   只在订单模式触发（进货单模式有自己的解析）；手动点「解析预览」仍随时可用。
+let _autoParseTimer = null;
+(function bindAutoParse(){
+  const ta = document.getElementById('rawText');
+  if(!ta) return;
+  ta.addEventListener('input', function(){
+    if(window.currentMode !== 'order') return;   // 进货单模式不触发订单解析
+    clearTimeout(_autoParseTimer);
+    const v = ta.value.trim();
+    if(!v){                                       // 清空时同步清掉旧预览，避免残留旧单被误入库
+      clearTimeout(_autoParseTimer);
+      const pv=document.getElementById('parsePreview');
+      if(pv) pv.innerHTML='';
+      batchItems = [];
+      return;
+    }
+    _autoParseTimer = setTimeout(function(){ parseOrder(); }, 700);
+  });
+})();
+
 // --- 订单解析 ---
 let batchItems = [];   // 当前解析出来的订单（含 _raw），可在预览里删除重复项后再入库
 function stCn(s){ return ({pending:'待备',preparing:'备餐中',done:'已完成',cancelled:'已取消'})[s] || '未知'; }

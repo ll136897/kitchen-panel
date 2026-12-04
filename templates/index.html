@@ -92,7 +92,7 @@
       <button class="btn btn-success" id="confirmBtn" style="display:none" onclick="confirmOrder(false)">✓ 确认入库</button>
       <button class="btn" onclick="loadSample()">载入示例</button>
       <label class="muted" style="font-size:12px;display:inline-flex;align-items:center;gap:4px">
-        <input type="checkbox" id="autoPaste" checked onchange="syncAuto()"> 粘贴后自动识别
+        <input type="checkbox" id="autoPaste" checked onchange="syncAuto()"> 改动后自动识别
       </label>
     </div>
     <div class="muted" style="font-size:12px;margin-top:6px">
@@ -110,13 +110,17 @@ let parsedItems = [];      // 后端解析结果（每段一单）
 let parseBusy = false;
 let _timer = null;
 
-// 粘贴后自动识别：省掉一次点按钮（首次粘贴也能自动跑，不用先点页面）
-document.getElementById('raw').addEventListener('paste', ()=>{
+// ⭐ 2026-12-04：录入框【每次改动】后自动重新识别（打字/粘贴/删除都算），
+//   防「改了框却忘点解析 → 录进改动前的旧订单」。input 事件覆盖所有改动；防抖600ms停手才跑。
+document.getElementById('raw').addEventListener('input', ()=>{
   if(document.getElementById('autoPaste') && document.getElementById('autoPaste').checked){
-    clearTimeout(_timer); _timer = setTimeout(()=>parseOrder(), 600);
+    clearTimeout(_timer);
+    const v=document.getElementById('raw').value.trim();
+    if(!v){ parsedItems=[]; document.getElementById('preview').innerHTML=''; return; }  // 清空时清旧预览
+    _timer = setTimeout(()=>parseOrder(), 600);
   }
 });
-function syncAuto(){ /* 勾选状态由 paste 事件读取，这里留空以便以后扩展 */ }
+function syncAuto(){ /* 勾选状态由 input 事件读取，这里留空以便以后扩展 */ }
 
 // chunks 为空则让后端按原文自动拆；传了就按人工调整后的段来
 function parseOrder(chunks){
