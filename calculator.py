@@ -97,15 +97,14 @@ def calc_order_tool_needs(order_id, only_setup=False):
                 if _tid2 is None:
                     continue
                 if _tname == "蛋卷桌":
-                    # ⭐ 2026-11-27（460 锦城湖谢瑶「10人餐+6人餐应5桌，现4桌」）：
-                    #    桌子是「每桌坐4人、不同套餐各占各的桌」，与天幕(3桌一顶按整单罩)不同。
-                    #    按【套餐种类分组】：同套餐多份先合并人数(避免 4人餐×3 被算成4桌的老坑)，
-                    #    不同套餐各算 ceil(人数/4) 再相加。10人餐3桌+6人餐2桌=5；4个10人餐仍=10桌。
-                    _by_pkg = {}
-                    for _pk in setup_pkgs:
-                        _key = _pk.get("package_id")
-                        _by_pkg[_key] = _by_pkg.get(_key, 0) + (_pk.get("people") or 0) * (_pk.get("quantity") or 1)
-                    _n = sum(tool_qty_by_people("蛋卷桌", _p) for _p in _by_pkg.values())
+                    # ⭐ 2026-12-04 用户钉死唯一口径：10人餐以上只有一个规则=【按常规套餐标配相加】，
+                    #    额外调整写在备注里（走下方 extra_tools）。此前蛋卷桌单独走"按套餐分组、同套餐多人合并重算"
+                    #    是污染：20人餐(10人餐×2)按标配应 3×2=6 桌，分组算法却给 5 桌。
+                    #    tool_qty_by_people 每套餐结果(3/4人=1、6/8人=2、10人=3)与 package_tools 标配表一致，
+                    #    逐份套餐各算一次再相加 = 按套餐标配相加。
+                    #    ⚠️ 只改蛋卷桌：天幕(3桌一顶按整单人数)、椅子(=整单人数)规则不变。
+                    _n = sum(tool_qty_by_people("蛋卷桌", (_pk.get("people") or 0)) * (_pk.get("quantity") or 1)
+                             for _pk in setup_pkgs)
                 else:
                     _n = tool_qty_by_people(_tname, setup_people)
                 tool_demand[_tid2] = {"total": _n, "per_package": _n, "order_qty": setup_qty}
@@ -1075,12 +1074,10 @@ def preview_parse(raw_text):
     #    与真相源 calc_order_tool_needs 同口径：先合计搭建人数，再调 tool_qty_by_people 一次。
     _setup_pkgs = [pk for pk in matched if "搭建" in (pk.get("service_type") or "")]
     _setup_people = sum((pk.get("people") or 0) * (pk.get("quantity") or 1) for pk in _setup_pkgs)
-    # ⭐ 2026-11-27：蛋卷桌按套餐种类分组算（同套餐多份合并、不同套餐各算各的），
-    #    与真相源 calc_order_tool_needs 同口径：10人餐3桌+6人餐2桌=5。天幕/椅子仍按整单总人数。
-    _setup_by_pkg = {}
-    for _pk in _setup_pkgs:
-        _k = _pk.get("package_id")
-        _setup_by_pkg[_k] = _setup_by_pkg.get(_k, 0) + (_pk.get("people") or 0) * (_pk.get("quantity") or 1)
+    # ⭐ 2026-12-04 用户钉死唯一口径：10人餐以上配装备=【按常规套餐标配相加】，备注写额外调整。
+    #    蛋卷桌逐份套餐各算一次 tool_qty_by_people(=标配表)再相加；天幕/椅子仍按整单总人数(3桌一顶/=人数)。
+    #    例：20人餐(10人餐×2) 蛋卷桌=3×2=6（旧的按套餐合并人数算法给5，是污染）。
+    _setup_pkg_list = _setup_pkgs   # 逐份套餐列表（含 quantity 份数），供蛋卷桌按套餐相加
     _ladder_tools = {"天幕", "蛋卷桌", "椅子"}
     _ladder_done = set()
     with get_db() as conn:
@@ -1135,7 +1132,9 @@ def preview_parse(raw_text):
                     if _setup_people <= 0:
                         continue  # 半包单不带这些装备，连 0 项都不列（与真相源口径一致）
                     if r["name"] == "蛋卷桌":
-                        amount = sum(tool_qty_by_people("蛋卷桌", _p) for _p in _setup_by_pkg.values())
+                        # 逐份套餐按标配相加：每份各算一次 × 份数（与 calc_order_tool_needs 同口径）
+                        amount = sum(tool_qty_by_people("蛋卷桌", (_pk.get("people") or 0)) * (_pk.get("quantity") or 1)
+                                     for _pk in _setup_pkg_list)
                     else:
                         amount = tool_qty_by_people(r["name"], _setup_people)
                 else:
