@@ -1551,34 +1551,30 @@ function renderBoard(allOrders){
     });
     let garr=[...groups.entries()];
     garr.sort((a,b)=> boardSlotRank(a[0]) - boardSlotRank(b[0]));   // 早→午→晚（时间未定最后）
-    // 块内按「主套餐规格」分组：相同规格的挨在一起 → 这几份可以一起备
-    const renderSpecBlock=(block)=>{
+    // ⭐ 2026-12-05 用户定「左边右边满了再下一排」：整块只出【一个】.bgrid，
+    //   所有订单按「时间档 → 套餐规格 → 备餐时间」排好序后一次性塞进这一个网格流式铺满。
+    //    旧版每个「档×规格」各出一个小 bgrid，导致末尾常只剩 1 单、右边空着、不是填满再换行。
+    //    现在同规格仍挨着（排序保证）、早→午→晚顺序不变，但不再拆网格，CSS grid 自动两列铺满。
+    let ordered=[];
+    garr.forEach(([k,sub0])=>{
       const specMap=new Map();
-      block.forEach(o=>{
+      sub0.forEach(o=>{
         const sk=boardSpecKey(o);
         if(!specMap.has(sk)) specMap.set(sk,[]);
         specMap.get(sk).push(o);
       });
       const specArr=[...specMap.entries()].sort((a,b)=>(parseInt(a[0])||0)-(parseInt(b[0])||0)); // 规格从小到大
-      let rowsHtml='';
       specArr.forEach(([sk,sub])=>{
         sub.sort((a,b)=>{
           const ta=boardPrepTime(a)||'99:99', tb=boardPrepTime(b)||'99:99';
-          return ta<tb?-1:ta>tb?1:0;                                // 块内按备餐时间先后
+          return ta<tb?-1:ta>tb?1:0;                                // 同规格内按备餐时间先后
         });
-        rowsHtml += sub.map(rowHtml).join('');
+        ordered = ordered.concat(sub);
       });
-      return `<div class="bgrid">${rowsHtml}</div>`;
-    };
-    let html='';
-    // ⭐ 2026-11-15 用户定：**取消「🌅早档 / ☀️午档 / 🌆晚档」文字标识**。
-    //    那种带底色的胶囊标题每个档占一整行，会把整版撑出手机一屏；
-    //    现在档与档之间**不新增任何元素**（连横线都不加），档仍是独立 .bgrid 网格、顺序仍是早→午→晚，
-    //    整版只有上下两块之间那一条 .bsep 细线，且它的 margin 已清零 → 间隔距离只减不增。
-    garr.forEach(([k,sub0])=>{
-      html += renderSpecBlock(sub0);
     });
-    return html;
+    // 档与档之间不新增任何元素（沿用 2026-11-15 定稿：早午晚档间无标题无横线，
+    // 整版只有上下地址块之间那一条 .bsep 细线）。
+    return ordered.length ? `<div class="bgrid">${ordered.map(rowHtml).join('')}</div>` : '';
   };
   // 整表拆成上下两块：上=其他地址，下=青龙湖二期；中间仅一条细横线（极小间距）
   const outside = viewOrders.filter(o=>!boardIsLocal(o));   // 其他地址：排上面，先备先送
