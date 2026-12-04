@@ -1,5 +1,6 @@
 """备餐计算引擎：套餐/单点 → 食材+工具需求；库存缺口计算；可备份数"""
 import re
+import math
 import datetime
 from datetime import timezone, timedelta
 from models import get_db
@@ -171,6 +172,22 @@ def calc_order_tool_needs(order_id, only_setup=False):
                 tool_demand[tid]["extra_added"] = True
                 tool_demand[tid]["extra_qty"] = tool_demand[tid].get("extra_qty", 0) + qty
             tool_demand[tid]["per_package"] = qty
+
+        # ⭐ 2026-12-04 用户定：夹子与卡式炉1对1绑定、剪刀每2个卡式炉1把。
+        #    备注 set 了卡式炉数量时，夹子/剪刀跟着联动；但备注若【单独写明了夹子/剪刀】则以备注为准。
+        #    例：517 15人餐备注"2套卡式炉"(没提夹子)→夹子联动成2(原按套餐加算3)、剪刀1(原2)。
+        #    反例：370 "每个卡式炉配2个夹子"明确 set 夹子=2 → 不联动覆盖，保持备注值。
+        stove = _tid.get("卡式炉"), _tid.get("夹子"), _tid.get("剪刀")
+        stove_info = extra.get("卡式炉")
+        if stove_info and stove[0] and stove[0] in tool_demand:
+            is_set = (isinstance(stove_info, dict) and stove_info.get("mode", "set") == "set")
+            lu = tool_demand[stove[0]]["total"]
+            if is_set:
+                # 备注里明确点名的工具名（如"每个卡式炉配2个夹子"里的夹子）→ 不联动覆盖
+                named = {k for k in extra.keys()}
+                for tid, tname, want in ((stove[1], "夹子", lu), (stove[2], "剪刀", math.ceil(lu / 2))):
+                    if tid and tid in tool_demand and tname not in named:
+                        tool_demand[tid]["total"] = want
     return tool_demand
 
 
@@ -1166,6 +1183,19 @@ def preview_parse(raw_text):
                     preview_tool[r["id"]]["need"] = qty      # 覆盖
                 else:
                     preview_tool[r["id"]]["need"] += qty     # 增量
+
+        # ⭐ 2026-12-04 与真相源同步：夹子=卡式炉、剪刀=ceil(卡式炉/2)；备注 set 卡式炉且未单独点名夹/剪时联动
+        _ex = parsed["extra_tools"]
+        _stove = _ex.get("卡式炉")
+        if _stove and (isinstance(_stove, dict) and _stove.get("mode", "set") == "set"):
+            cur.execute("SELECT id,name FROM tools WHERE name IN ('卡式炉','夹子','剪刀')")
+            _tn = {r["name"]: r["id"] for r in cur.fetchall()}
+            _lu = preview_tool.get(_tn.get("卡式炉"), {}).get("need", 0) if _tn.get("卡式炉") in preview_tool else None
+            if _lu is not None:
+                for _name, _want in (("夹子", _lu), ("剪刀", math.ceil(_lu / 2))):
+                    _tid = _tn.get(_name)
+                    if _tid and _tid in preview_tool and _name not in _ex:
+                        preview_tool[_tid]["need"] = _want
 
         # 备注额外加菜：合并到 preview_ing（按食材 id），set 覆盖 / add 增量
         from parser import match_extra_ingredients_to_db
