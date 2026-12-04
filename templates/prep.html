@@ -1540,40 +1540,21 @@ function renderBoard(allOrders){
       </div>
     </div>`;
   };
-  // 把一批订单按时间档(早→午→晚)分组渲染（块内再按规格→备餐时间排），不含地址拆分
+  // 把一个地址块的订单按显示时间排序后渲染成【一个】双列网格，不含地址拆分
   const renderBlockByTime=(arr)=>{
-    const gKey=o=>boardTimeSlot(o);
-    const groups=new Map();
-    arr.forEach(o=>{
-      const k=gKey(o);
-      if(!groups.has(k)) groups.set(k,[]);
-      groups.get(k).push(o);
+    // ⭐ 2026-12-05 用户定稿「左边右边满了再下一排 + 按显示的订单时间排序」：
+    //    整块只出【一个】.bgrid，所有订单按【卡片上显示的时间 boardTime 升序】填进这一个网格，
+    //    CSS grid 两列自动流式铺满：忠哥11:30|阿悦12:00 → 李女士12:02|高女士12:30。
+    //    ⚠️ 不要按套餐规格分组排序（12-05 曾误把3人餐绑一起，反而让忠哥/高女士各自空一行右边）；
+    //       规格只作同一时间的次要键。时间未定('')排最后。
+    //    档位(早/午/晚)只是历史概念，此处不再据此拆网格或改顺序；档间也不新增任何元素，
+    //    整版唯一横线是上下地址块之间的 .bsep。
+    const ordered = arr.slice().sort((a,b)=>{
+      const ta=boardTime(a)||'99:99', tb=boardTime(b)||'99:99';
+      if(ta!==tb) return ta<tb?-1:1;                                // 主排序：显示时间先后（与卡片一致）
+      const sa=parseInt(boardSpecKey(a))||0, sb=parseInt(boardSpecKey(b))||0;
+      return sa-sb;                                                 // 同时段：规格小→大
     });
-    let garr=[...groups.entries()];
-    garr.sort((a,b)=> boardSlotRank(a[0]) - boardSlotRank(b[0]));   // 早→午→晚（时间未定最后）
-    // ⭐ 2026-12-05 用户定「左边右边满了再下一排」：整块只出【一个】.bgrid，
-    //   所有订单按「时间档 → 套餐规格 → 备餐时间」排好序后一次性塞进这一个网格流式铺满。
-    //    旧版每个「档×规格」各出一个小 bgrid，导致末尾常只剩 1 单、右边空着、不是填满再换行。
-    //    现在同规格仍挨着（排序保证）、早→午→晚顺序不变，但不再拆网格，CSS grid 自动两列铺满。
-    let ordered=[];
-    garr.forEach(([k,sub0])=>{
-      const specMap=new Map();
-      sub0.forEach(o=>{
-        const sk=boardSpecKey(o);
-        if(!specMap.has(sk)) specMap.set(sk,[]);
-        specMap.get(sk).push(o);
-      });
-      const specArr=[...specMap.entries()].sort((a,b)=>(parseInt(a[0])||0)-(parseInt(b[0])||0)); // 规格从小到大
-      specArr.forEach(([sk,sub])=>{
-        sub.sort((a,b)=>{
-          const ta=boardPrepTime(a)||'99:99', tb=boardPrepTime(b)||'99:99';
-          return ta<tb?-1:ta>tb?1:0;                                // 同规格内按备餐时间先后
-        });
-        ordered = ordered.concat(sub);
-      });
-    });
-    // 档与档之间不新增任何元素（沿用 2026-11-15 定稿：早午晚档间无标题无横线，
-    // 整版只有上下地址块之间那一条 .bsep 细线）。
     return ordered.length ? `<div class="bgrid">${ordered.map(rowHtml).join('')}</div>` : '';
   };
   // 整表拆成上下两块：上=其他地址，下=青龙湖二期；中间仅一条细横线（极小间距）
