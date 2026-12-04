@@ -456,10 +456,14 @@ def _split_large_package(info):
             "quantity": qty,
         })
     elif remaining > 0:
+        # ⭐ 2026-12-04 用户定：2-3人餐(算3人)是最小档，不存在1人餐/2人餐。
+        #    余数1或2时归到最小档 2-3人餐(min=2,max=3)，否则会造出库里不存在的 (1,1)/(2,2) 套餐。
+        #    例：11人餐→10人餐+3人餐(不是1人餐)；12人餐→10人餐+3人餐(不是2人餐)。
+        rm, rM = (2, 3) if remaining <= 2 else (remaining, remaining)
         out.append({
-            "raw": f"{remaining}人餐(拆自「{raw}」)",
-            "min_people": remaining,
-            "max_people": remaining,
+            "raw": f"{rM}人餐(拆自「{raw}」)",
+            "min_people": rm,
+            "max_people": rM,
             "service_type": service,
             "quantity": qty,
         })
