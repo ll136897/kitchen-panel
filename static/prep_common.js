@@ -36,7 +36,7 @@
 
   // 详情页专属固定排序（与历史 order_detail.html 一致：先按品类内固定名单，其余按用量降序）
   var FIXED_ORDER = [
-    ['beef', '南美安格斯肥牛'], ['beef', '薄荷拌牛肉'], ['beef', '特选谷饲180天牛肋条'], ['beef', '奶香牛骰子'], ['beef', '爆汁烤小肠'],
+    ['beef', '南美安格斯肥牛'], ['beef', '薄荷拌牛肉'], ['beef', '薄裙'], ['beef', '奶香牛骰子'], ['beef', '爆汁烤小肠'],
     ['pork', '精选五花肉薄切'], ['pork', '沙葱小香猪'], ['pork', '原切松板肉'], ['pork', '韩式风味肠'], ['pork', '原切梅花肉'],
     ['chicken', '麻辣鸡尖'], ['chicken', '葱香小郡肝'], ['chicken', '蒜香鸡腿肉'], ['chicken', '奥尔良鸡翅根'], ['chicken', '秘制掌中宝'], ['chicken', '麻辣鸡脚筋'],
     ['vegetable', '生菜'], ['vegetable', '包浆豆腐'], ['vegetable', '厚切西葫芦'], ['vegetable', '土豆片'], ['vegetable', '奶香小馒头'], ['vegetable', '韭菜'], ['vegetable', '杏鲍菇'], ['vegetable', '洋葱'],
