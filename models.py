@@ -646,6 +646,21 @@ def init_db():
         except Exception as _e:
             print("[迁移] 薄裙替换跳过：", _e)
 
+        # 一次性迁移（2026-12-04 补）：薄裙类目 beef —— 用户要「在任何位置直接替换牛肋条，含类目/顺序」。
+        # 牛肋条原名带"牛"，_subcategorize_meat 靠名字归 beef；薄裙没"牛"字会落 other。
+        # 正解=底层 category 直接设 beef（一次性，所有按 category 分组的地方都跟随，不再依赖名字判断）。
+        # 用独立标记，确保上面改名迁移已跑过的库也会补这一步。
+        try:
+            cur.execute(
+                "INSERT OR IGNORE INTO settings (key,value,note) "
+                "VALUES ('mig_boqun_cat_20261204','1','一次性迁移：薄裙类目设beef(替代牛肋条，含类目/顺序)')"
+            )
+            if cur.rowcount:
+                cur.execute("UPDATE ingredients SET category='beef' WHERE name='薄裙'")
+                print("[迁移] 薄裙类目→beef 完成")
+        except Exception as _e:
+            print("[迁移] 薄裙类目跳过：", _e)
+
         # 一次性迁移（2026-11-01 折旧功能）：给 8 件装备填上默认预计寿命（使用场次）。
         # 寿命=0 表示不折旧（不会自动算进成本）；这里只对「当前 lifespan=0」的工具填默认，
         # 已手动设过寿命的不覆盖。用独立 settings 标记保证只跑一次。
