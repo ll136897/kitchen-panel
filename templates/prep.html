@@ -1544,27 +1544,17 @@ function renderBoard(allOrders){
   };
   // ⭐⭐ 2026-12-05 用户最终定稿（根源规则=节约版面、不留空格）：
   //   ① 地址仍分上下两块、中间一条横线（用户明确"分成上下两块用横线隔开没问题"）——保留。
-  //   ② 时间段分组：11:30–13:00 算【同一时间段】（主力时段），早<11:30、晚>13:00。
-  //   ③ 同一时间段内【相同套餐排一起】（用户明确"相同套餐放一起没问题"）——这是排序规则。
-  //   ④ 根源：一段/一组排完了，下一个套餐【紧接着填进空格】，不能因"换段/换组"就另起一行空着。
-  //      ⇒ 每块只有一个连续网格，所有单排成一条队流式铺满；分组只决定先后，绝不拆网格。
-  //   排序键：时间段(早→午→晚) → 段内套餐规格小→大 → 同规格按时间。时间未定排最后。
-  const slotRank=(o)=>{
-    const t=boardTime(o);
-    if(!t || !/^\d{1,2}:\d{2}$/.test(t)) return 9;      // 时间未定最后
-    const [h,m]=t.split(':').map(Number), mins=h*60+m;
-    if(mins < 11*60+30) return 0;                        // 早段 <11:30
-    if(mins <= 13*60)   return 1;                        // 午段 11:30–13:00
-    return 2;                                            // 晚段 >13:00
-  };
+  //   ② 每块只有一个连续网格，所有单排成一条队流式铺满——超时单(如14:00)紧接前一个填进空格，
+  //      【绝不因"超出时间段/换套餐组"就另起一行留空】（11-15郭先生14:00、11-20李先生的隔排根因）。
+  //   ③ 排序主键 = 卡片显示时间 boardTime 升序（用户截图定稿：12-2 忠哥11:30→阿悦12:00→李女士12:02→高女士12:30）。
+  //      相同套餐放一起 = 【同一时间】才按套餐规格聚（不强行把不同时间的同款拉到一起）。
+  //   排序键：显示时间升序 → 同时间按套餐规格小→大。时间未定排最后。
   const renderGrid=(arr)=>{
     const ordered = arr.slice().sort((a,b)=>{
-      const ra=slotRank(a), rb=slotRank(b);
-      if(ra!==rb) return ra-rb;                                          // 先按时间段
-      const sa=parseInt(boardSpecKey(a))||0, sb=parseInt(boardSpecKey(b))||0;
-      if(sa!==sb) return sa-sb;                                          // 段内：相同套餐排一起
       const ta=boardTime(a)||'99:99', tb=boardTime(b)||'99:99';
-      return ta<tb?-1:ta>tb?1:0;                                         // 同规格按时间
+      if(ta!==tb) return ta<tb?-1:1;                                    // 主键：显示时间（12-2按这个排）
+      const sa=parseInt(boardSpecKey(a))||0, sb=parseInt(boardSpecKey(b))||0;
+      return sa-sb;                                                     // 同时间：相同套餐相邻
     });
     return ordered.length ? `<div class="bgrid">${ordered.map(rowHtml).join('')}</div>` : '';
   };
