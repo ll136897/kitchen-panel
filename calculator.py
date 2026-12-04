@@ -661,14 +661,13 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
         ing_demand[to_id]["swapped_in"] = True
         # 换入份数：备餐表徽标要显示「换了几份」（多条换菜规则命中同一菜时累加）
         ing_demand[to_id]["swap_qty"] = ing_demand[to_id].get("swap_qty", 0) + to_qty
-        # ⭐ 2026-11-20（421 梁祝先生「馒头×2换生菜×2」引出）：换入后**份数列也要反映实际份数**。
-        #    旧版只给 total(克数)加、份数(total_portions)还停在套餐基础 → 生菜「份数2 / 需备800克」
-        #    自相矛盾（800克其实是4份）。这里 +to_qty 并重算每份克数，与 preview_parse 的录入预览
-        #    链路（1201-1203 行）口径一致。换出菜 need=0 会被过滤不显示，无需减份数。
+        # 2026-11-20（421「馒头×2换生菜×2」）：换入后份数列要反映实际份数 → +to_qty。
+        # ⭐ 2026-12-05 用户定「每份克数来源唯一=底层菜单，不能被摊薄」：
+        #    11-20 版还用 total/total_portions 重算 portion_size，但加菜/换菜时份数没等比例涨，
+        #    把五花肉(底层180g/份)摊薄成165/150甚至90g。每份克数必须恒等于 per_package，
+        #    变化的是份数和总量，不是每份多少克。421 的"份数/克数矛盾"靠份数列解决，不动每份克数。
         ing_demand[to_id]["total_portions"] = ing_demand[to_id].get("total_portions", 0) + to_qty
-        _tp = ing_demand[to_id]["total_portions"]
-        if _tp > 0:
-            ing_demand[to_id]["portion_size"] = round(ing_demand[to_id]["total"] / _tp, 2)
+        ing_demand[to_id]["portion_size"] = ing_demand[to_id].get("per_package", 0)
 
     # ===== 半包（不搭建）默认餐具只留 5 项 + 备注「多加餐具」按默认 3 项计入（2026-11-13 用户定）=====
     # ① 半包默认只有「三格蘸碟(=三格底料盒)/塑料勺(勺子)/筷子/纸杯/纸巾」，不配 桌布/围裙/垃圾袋/油。
@@ -1346,8 +1345,8 @@ def preview_parse(raw_text):
                 preview_ing[to_id]["need"] = round(preview_ing[to_id].get("need", 0) + add, 2)
                 preview_ing[to_id]["swapped_in"] = True
                 preview_ing[to_id]["total_portions"] = (preview_ing[to_id].get("total_portions", 0) or 0) + to_qty
-                tp2 = preview_ing[to_id].get("total_portions", 0) or 0
-                preview_ing[to_id]["portion_size"] = round(preview_ing[to_id]["need"] / tp2, 2) if tp2 else 0
+                # ⭐ 2026-12-05：每份克数恒等于底层 per_package，不用 need/份数重算（会把五花肉180摊薄成90/150/165）
+                preview_ing[to_id]["portion_size"] = preview_ing[to_id].get("per_package", 0)
 
     # 细分 meat → beef/pork/chicken，合并小料类，分离餐具
     for v in preview_ing.values():
