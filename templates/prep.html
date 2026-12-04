@@ -337,7 +337,6 @@
   .brow.bteam2 .bdetail{color:#d9e1e7}
   .brow.bteam2 .bnum{color:#ffd166}
   .brow.bteam2 .bnote{color:#ffe3d3}
-  .brow.bteam2 .btag{color:#ffd9d0}
   .brow.bteam2 .bstat{background:#d7dee4}
   .brow.bteam2 .bstat.loc-local{background:#2ecc71}
   .brow.bteam2 .bstat.loc-outside{background:#f39c12}
@@ -356,8 +355,6 @@
   /* 半包（不搭建）小徽标：与归属人徽标同尺寸，绿色；放在归属人图标左边，不额外占行 */
   .bhalf{font-size:11px;padding:1px 5px;border-radius:6px;font-weight:800;flex:0 0 auto;white-space:nowrap;
     background:#27ae60;color:#fff;border:1px solid #1e8449}
-  /* 换菜/加菜等备注要点徽标 */
-  .btag{font-size:11px;color:#c0392b;font-weight:800;margin-left:4px;white-space:nowrap}
   /* 原录入订单：默认收起，只占一行摘要，不占版面；点开才显示原文 */
   .raw-drop{margin:0 12px 10px;font-size:13px}
   .raw-drop>summary{cursor:pointer;color:var(--primary);font-weight:700;padding:5px 0;user-select:none;list-style:none}
@@ -1514,13 +1511,9 @@ function renderBoard(allOrders){
     const done = !!o.status && o.status !== 'pending';
     const served = !!o.served;              // 已出餐（订单页切换，简略表只读展示灰色）
     const who = (typeof prepOwnerSign==='function') ? prepOwnerSign(o.created_by_name) : '';
-    // ⭐ 餐具徽标文案与备餐表共用 utBadgeText（口径只此一处）：
-    //    增量写法「多拿N套」→ +N；总数写法 → 📋N份（中性）；函数缺失兜底
-    const utTag = o.ut_specified
-      ? ((typeof utBadgeText === 'function') ? utBadgeText(o) : ('📋' + o.ut_specified + '份'))
-      : '';
-    const tags = (o.has_swap?'🔄有增减':'') + (o.has_extra?' ➕加菜':'') + (utTag?' '+utTag:'');
-    const tagHtml = tags.trim() ? `<span class="btag">${tags.trim()}</span>` : '';
+    // ⭐ 2026-12-04 用户定：简略表订单行不再显示「🔄有增减 / ➕加菜 / 📋N份餐具」这些解析徽标
+    //    （占位置、看着莫名其妙）。这些信息在点开订单后的备餐明细里有更准确的标注，不在这里重复。
+    //    后端 has_swap/has_extra/ut_specified 字段照常计算，备餐明细/导出仍用，仅前端此行不渲染。
     const whoHtml = (who&&who!=='未标注')
       ? `<span class="bwho ${who==='刘'?'w-liu':(who==='孙'?'w-sun':'w-none')}">${who}</span>` : '';
     // 半包（不搭建）徽标：绿色「半」字，放在归属人徽标左边，同尺寸、不占额外版面
@@ -1530,8 +1523,8 @@ function renderBoard(allOrders){
     // 排版（2026-10-25 重做）：左侧细色条=备餐状态（不再用占地方的方块）
     //   行1 名字(单行) + 归属 + 时间 ｜ 行2 套餐 ｜ 行3 地点(+小地区小字) ｜ 行4 备注(独立一行，完整)
     const detailHtml = o.addr_detail ? `<span class="bdetail">↳ ${o.addr_detail}</span>` : '';
-    const noteLine = (note||tagHtml)
-      ? `<div class="bline4">${note?`<span class="bnote">📝 ${note}</span>`:''}${tagHtml}</div>` : '';
+    const noteLine = note
+      ? `<div class="bline4"><span class="bnote">📝 ${note}</span></div>` : '';
     const addrLine = `<div class="bline3">📍 ${o.addr_main||'—'}${detailHtml}</div>`;
     // ⭐ 2026-11-29 用户定稿（阳刻/阴刻）：团队2订单整卡黑底（.bteam2），团队1白卡，不占任何额外版面；
     //    行内不再放日月小图标（之前把时间挤出框了）
