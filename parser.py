@@ -480,7 +480,7 @@ TOOL_ALIASES = {
     "烤盘": "烤盘",
     "夹子": "夹子",
     "剪刀": "剪刀",
-    "燃气罐": "燃气罐", "气罐": "燃气罐",
+    "燃气罐": "燃气罐", "气罐": "燃气罐", "罐气": "燃气罐",  # 2026-12-04：「送3罐气」=燃气罐×3（用户定，量词在前）
 }
 
 
@@ -585,6 +585,9 @@ def _parse_extra_tools(note):
         for name, std in pairs:                      # pairs 已按别名长度降序
             for m in re.finditer(re.escape(name), seg):
                 s, e = m.start(), m.end()
+                # ⭐ 2026-12-04：「桌布/一次性桌布」是耗材(食材表)，不是蛋卷桌——单字别名"桌"落在"桌布"里要跳过
+                if name == "桌" and seg[max(0, s - 1):e + 1].find("桌布") >= 0:
+                    continue
                 # 同一位置的长短别名只算一次（"椅子"命中后，单字"椅"不再重复计入；
                 # 否则第二个匹配会走"加…椅 默认1"分支，把已算出的 2 把覆盖成 1 把）
                 if any(ts <= s and e <= te for ts, te, _ in tool_spans):
@@ -654,7 +657,7 @@ def _parse_extra_ingredients(note):
                     "餐具", "纸巾", "桌布", "垃圾", "一次性", "打包", "餐盒",
                     "筷", "勺", "纸杯", "围裙"]
     NUM = r"(\d+|[一二两三四五六七八九十]+)"
-    QUANT = r"(?:份|盘|个|把|只|条|块|串|袋|瓶|盒)"
+    QUANT = r"(?:份|盘|个|把|只|条|块|串|袋|瓶|盒|张)"  # 2026-12-04 加"张"：送两张一次性桌布
     RE0 = re.compile(r"^" + NUM + r"\s*" + QUANT + r"\s*([\u4e00-\u9fa5]+)$")                       # 一份牛肋条 / 五份肥牛
     RE1 = re.compile(r"^(?:多加|加|再加)\s*" + NUM + r"\s*" + QUANT + r"\s*([\u4e00-\u9fa5]+)$")     # 加一份牛骰子
     RE2 = re.compile(r"^([\u4e00-\u9fa5]+?)\s*" + NUM + r"\s*份$")                                  # 牛肋条2份 / 五花肉2份
@@ -692,7 +695,10 @@ def _parse_extra_ingredients(note):
             if re.search(r".+换.+", seg):
                 continue
             # 工具/耗材整段跳过（交由 _parse_extra_tools 处理）
-            if any(kw in seg for kw in TOOL_NAME_KW):
+            # ⭐ 2026-12-04 例外：「送/赠送 + 数量 + 桌布」是耗材加项（用户定"一次性桌布就是桌布"），
+            #    不跳过、放到下方赠送分支按 add 计入食材（归一到食材表"一次性桌布"）。
+            _tablecloth_supply = bool(re.match(r"^(?:多送|赠送|送)\s*" + NUM + r"\s*(?:张|个|份)?\s*(?:一次性)?桌布$", seg))
+            if any(kw in seg for kw in TOOL_NAME_KW) and not _tablecloth_supply:
                 continue
             # ⭐ 赠送菜（2026-11-15 修，398 吕女士「送五花和松板」引出）：
             #   「送/赠送/多送 + 菜品」是免费送给客户、但**仍要备货**的菜，按加菜(add)计入备餐与成本。
@@ -721,6 +727,12 @@ def _parse_extra_ingredients(note):
                         gname, gn = gp, 1
                     gname = re.sub(r"^(?:个|份|盘|把|只|条|块|串|袋|瓶|盒)+", "", gname).strip()
                     if not _is_pure_dish(gname):
+                        continue
+                    # ⭐ 2026-12-04 用户定：「一次性桌布就是桌布」=食材耗材，备注"送两张一次性桌布"要按 add 计入。
+                    #    桌布从排除词里放行（仅完整"桌布/一次性桌布"），其他工具/餐具仍排除。
+                    if gname in ("桌布", "一次性桌布"):
+                        gname = "一次性桌布"   # 归一到食材表真名（id49）
+                        results.append({"name": gname, "qty": gn or 1, "mode": "add"})
                         continue
                     if any(kw in gname for kw in ("夹", "剪", "炉", "盘", "罐", "桌", "椅", "天幕",
                                                   "餐具", "筷", "勺", "杯", "纸巾", "桌布", "气")):
