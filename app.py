@@ -441,12 +441,37 @@ except Exception as _e:
     print(f"[init] fix_empty_addresses skipped: {_e}")
 
 # ===== 一次性数据修复：补 note 空但原文有备注的单（507 引出）=====
+# ⚠️ 2026-12-05 停用：用户明确要求 507 杨女士备注【保持为空】（已手动清空 note）。
+#    此迁移每次启动都会把 note 空的单从原文备注填回去，会覆盖用户的清空操作——
+#    这正是之前"杨女士备注改了又显示原文"的根源。函数保留备查，但不再调用。
+#    若将来要恢复补空备注，必须先加"用户主动清空"白名单，否则别启用。
 try:
-    _fixed_note = _fix_empty_notes()
-    if _fixed_note:
-        print("[init] 已补全空备注：%s" % _fixed_note)
+    pass  # _fix_empty_notes() 已停用，见上
+    # _fixed_note = _fix_empty_notes()
+    # if _fixed_note:
+    #     print("[init] 已补全空备注：%s" % _fixed_note)
 except Exception as _e:
     print(f"[init] fix_empty_notes skipped: {_e}")
+
+# ===== 一次性迁移（2026-12-05）：507 杨女士备注清空（用户明确要求）=====
+# 用 settings 标记只跑一次；确保线上 db 也生效（不依赖本地手动改库）。
+try:
+    _db_note = get_db()
+    _db_note.execute(
+        "INSERT OR IGNORE INTO settings (key,value,note) "
+        "VALUES ('mig_clear_note_507_20261205','1','一次性：507杨女士备注清空，用户要求')"
+    )
+    if _db_note.execute("SELECT changes() c").fetchone()["c"]:
+        _db_note.execute("UPDATE orders SET note='' WHERE id=507")
+        _db_note.commit()
+        try:
+            from db_backup import mark_write
+            mark_write()
+        except Exception:
+            pass
+        print("[init] 507备注已清空")
+except Exception as _e:
+    print(f"[init] clear_note_507 skipped: {_e}")
 
 # ===== 一次性数据修复：修正用餐日期 +1 天 的历史脏数据 =====
 try:

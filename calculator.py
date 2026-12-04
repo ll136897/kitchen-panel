@@ -1743,6 +1743,17 @@ def calc_merged_prep(order_ids):
             o["urgency"] = calc_prep_urgency(o)
             orders.append(o)
 
+    # ⭐ 2026-12-05：每份克数唯一真相源 = 食材表 portion_grams。
+    #    合并视图曾把 per_package 和 portion_count 分别取各样本最大值再相除，
+    #    不同来源(套餐360/2份 vs 加菜180/1份)混算 → 五花肉被摊薄成90g（用户报"只有15人餐正常"）。
+    _portion_grams_by_id = {}
+    try:
+        with get_db() as _c:
+            for _r in _c.execute("SELECT id, portion_grams FROM ingredients WHERE unit='g' AND portion_grams IS NOT NULL"):
+                _portion_grams_by_id[_r["id"]] = _r["portion_grams"]
+    except Exception:
+        pass
+
     # 逐单算需求并合并
     ing_merge = {}  # ing_id -> {name, unit, category, total, stock, threshold, order_ids, per_package_samples, total_packages}
     tool_merge = {}  # tool_id -> {name, total, stock, threshold}
@@ -1848,7 +1859,10 @@ def calc_merged_prep(order_ids):
         pc_samples = [p for p, _ in v.get("portion_count_samples", []) if p]
         v["portion_count"] = max(pc_samples) if pc_samples else 1
         v["total_portions"] = v.get("total_portions", v["portion_count"] * v["total_packages"])
-        v["portion_size"] = round(v["per_package"] / max(1, v["portion_count"]), 2)
+        # ⭐ 2026-12-05：每份克数恒取食材表 portion_grams（唯一真相源），不再用 per_package/portion_count 混算。
+        #    五花肉永远180g/份；无底层值(非g食材)才退回原计算。
+        _pg = _portion_grams_by_id.get(v.get("id"))
+        v["portion_size"] = _pg if _pg else round(v["per_package"] / max(1, v["portion_count"]), 2)
         v["order_count"] = len(v["order_ids"])
         v["shortage"] = round(max(0, v["total"] - v["stock"]), 2)
         # ⭐ 2026-11-20：换出项收口——只有「合并后总量=0 且所有来源单都把它换出」才保留 swapped_out
