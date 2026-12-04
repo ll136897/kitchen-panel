@@ -501,6 +501,12 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
     _amt = _order.get("amount")
     _addr = _order.get("address") or ""
 
+    # ⭐ 2026-12-04（517单「不要配菜赠品」）：提前算排除类别，供下面套餐食材累加时跳过。
+    #    手改备注(note)优先于原文；vegetable(时令配菜)+drink(赠品水果饮料)全部不备。
+    from parser import _parse_no_side_gift as _png
+    _nsg = _png(note_now) if note_now and note_now != "无" else None
+    _excluded_cats = set(_nsg["excluded_categories"]) if _nsg and _nsg.get("hit") else set()
+
     ing_demand = {}
     for pk in pkgs:
         _rows = _PKG_ING_CACHE.get(pk["package_id"]) if _CALC_PRIMED else None
@@ -508,7 +514,7 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
             with get_db() as conn:
                 cur = conn.cursor()
                 cur.execute("""
-                    SELECT pi.per_package, pi.portion_count, pi.cost_only, i.id
+                    SELECT pi.per_package, pi.portion_count, pi.cost_only, i.id, i.category
                     FROM package_ingredients pi
                     JOIN ingredients i ON pi.ingredient_id = i.id
                     WHERE pi.package_id = ?
@@ -521,6 +527,9 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
         # 保留唯一真相来源，使 calc 与 preview(本就排除 cost_only 行)口径统一。
         _normal_ids = {r["id"] for r in _rows if not r["cost_only"]}
         _rows = [r for r in _rows if not (r["cost_only"] and r["id"] in _normal_ids)]
+        # ⭐ 不要配菜赠品：跳过 vegetable(时令配菜) + drink(赠品水果饮料) 类
+        if _excluded_cats:
+            _rows = [r for r in _rows if r["category"] not in _excluded_cats]
         for r in _rows:
             amount = r["per_package"] * pk["quantity"]
             pc = r["portion_count"] or 1
@@ -576,6 +585,22 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
         # 而不是套餐自带配量莫名变多（2026-11-15 修，398 吕女士「送五花和松板」引出）。
         ing_demand[iid]["extra_added"] = True
         ing_demand[iid]["extra_qty"] = ing_demand[iid].get("extra_qty", 0) + ei.get("qty", 1)
+
+    # ⭐ 2026-12-04（517单）：不要配菜赠品后「换X*N」的食材作为加菜计入（替代被减掉的蔬菜/水果）
+    if _nsg and _nsg.get("hit") and _nsg.get("add_items"):
+        for ei in match_extra_ingredients_to_db(_nsg["add_items"]):
+            iid = ei.get("matched_id")
+            if not iid:
+                continue          # 匹配不到(如"薄裙")→不猜，LOGIC 口径
+            amount = ei["total"]
+            if iid not in ing_demand:
+                ing_demand[iid] = {"total": 0, "per_package": ei.get("per_package"),
+                                   "order_qty": 0, "portion_count": 1,
+                                   "total_portions": 0, "cost_only": False}
+            ing_demand[iid]["total"] += amount
+            ing_demand[iid]["cost_only"] = False
+            ing_demand[iid]["extra_added"] = True
+            ing_demand[iid]["extra_qty"] = ing_demand[iid].get("extra_qty", 0) + ei.get("qty", 1)
 
     for sw in (parsed.get("dish_swaps") or []):
         to_id = match_ingredient_id_by_name(sw.get("to"))
@@ -1085,6 +1110,9 @@ def preview_parse(raw_text):
     """
     parsed = parse_order_text(raw_text)
     matched = match_packages_in_db(parsed["packages"])
+    # ⭐ 2026-12-04（517单）：不要配菜赠品→排除蔬菜/水果饮料类 + 换入食材（与真相源同步）
+    _nsg = parsed.get("no_side_gift")
+    _excluded_cats = set(_nsg["excluded_categories"]) if _nsg and _nsg.get("hit") else set()
 
     preview_ing = {}
     preview_tool = {}
@@ -1111,6 +1139,8 @@ def preview_parse(raw_text):
                 WHERE pi.package_id = ? AND pi.cost_only = 0
             """, (pk["package_id"],))
             for r in cur.fetchall():
+                if _excluded_cats and r["category"] in _excluded_cats:
+                    continue   # 不要配菜赠品：跳过蔬菜/水果饮料类
                 amount = r["per_package"] * pk["quantity"]
                 pc = r["portion_count"] or 1
                 if r["id"] not in preview_ing:
@@ -1227,6 +1257,29 @@ def preview_parse(raw_text):
                     "total_packages": ei["qty"],
                     "total_portions": ei["qty"],
                 }
+
+        # ⭐ 2026-12-04（517单）：不要配菜赠品后「换X*N」的食材（与真相源同步）
+        if _nsg and _nsg.get("hit") and _nsg.get("add_items"):
+            for ei in match_extra_ingredients_to_db(_nsg["add_items"]):
+                iid = ei.get("matched_id")
+                if not iid:
+                    continue
+                cat = _subcategorize_meat(ei.get("matched_name", ""), ei.get("category", "other"))
+                if cat in SAUCE_LIKE_CATS:
+                    cat = "sauce"
+                amount = ei["total"]
+                if iid in preview_ing:
+                    preview_ing[iid]["need"] += amount
+                    preview_ing[iid]["total_packages"] = preview_ing[iid].get("total_packages", 0) + ei["qty"]
+                else:
+                    preview_ing[iid] = {
+                        "id": iid, "name": ei["matched_name"], "unit": ei["unit"],
+                        "stock": ei["stock"], "threshold": ei["threshold"],
+                        "need": amount, "category": cat,
+                        "per_package": ei["per_package"], "portion_count": 1,
+                        "portion_size": ei["per_package"],
+                        "total_packages": ei["qty"], "total_portions": ei["qty"],
+                    }
 
         # 备注换菜：把换菜生效到预览食材（与 calc_order_requirements 完全一致的算法），
         # 这样"食材需求预览"就是备餐页最终会显示的那张表，粘贴时就能逐项核对识别对没。

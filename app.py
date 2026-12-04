@@ -332,6 +332,38 @@ def _fix_empty_addresses():
     return fixed
 
 
+def _fix_empty_notes():
+    """一次性数据修复：补 note 为空但原文有备注的单（2026-12-04，507 杨女士引出，幂等）。
+
+    背景：早期录入时 note 字段没同步原文备注行，导致订单详情/备餐页显示"没备注"，
+    而原文里明明写着「送五花、素菜…」。全库 18 个 note 空单里仅 507 原文有备注，其余本来就没备注。
+    做法：note 空 且 parser 能从原文解析出非空备注时补上；note 有值(手改)一律不动，手改优先。
+    """
+    from parser import parse_order_text
+    db = get_db()
+    rows = db.execute(
+        "SELECT id, raw_text, note FROM orders WHERE deleted_at IS NULL "
+        "AND (note IS NULL OR TRIM(note)='')"
+    ).fetchall()
+    fixed = []
+    for r in rows:
+        if not r["raw_text"]:
+            continue
+        parsed = parse_order_text(r["raw_text"]) or {}
+        note = (parsed.get("note") or "").strip()
+        if note and note != "无":
+            db.execute("UPDATE orders SET note=? WHERE id=?", (note, r["id"]))
+            fixed.append((r["id"], note[:30]))
+    if fixed:
+        db.commit()
+        try:
+            from db_backup import mark_write
+            mark_write()
+        except Exception:
+            pass
+    return fixed
+
+
 def _fix_booking_date_off_by_one():
     """一次性数据修复：修正「用餐日期被多存一天(+1天)」的历史脏数据（幂等）。
 
@@ -407,6 +439,14 @@ try:
         print("[init] 已补全空地址：%s" % _fixed3)
 except Exception as _e:
     print(f"[init] fix_empty_addresses skipped: {_e}")
+
+# ===== 一次性数据修复：补 note 空但原文有备注的单（507 引出）=====
+try:
+    _fixed_note = _fix_empty_notes()
+    if _fixed_note:
+        print("[init] 已补全空备注：%s" % _fixed_note)
+except Exception as _e:
+    print(f"[init] fix_empty_notes skipped: {_e}")
 
 # ===== 一次性数据修复：修正用餐日期 +1 天 的历史脏数据 =====
 try:

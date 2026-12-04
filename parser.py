@@ -328,6 +328,9 @@ def parse_order_text(raw_text):
     # 从备注解析换菜需求（A 换 B），用于改写备餐表
     result["dish_swaps"] = _parse_dish_swaps(result["note"])
 
+    # ⭐ 2026-12-04：不要配菜赠品 + 换X*N（517 单）→ 排除蔬菜/水果饮料类 + 换入食材
+    result["no_side_gift"] = _parse_no_side_gift(result["note"])
+
     return result
 
 
@@ -724,7 +727,14 @@ def _parse_extra_ingredients(note):
                     if mm:
                         gname, gn = mm.group(2), _num_from_str(mm.group(1))
                     else:
-                        gname, gn = gp, 1
+                        # ⭐ 2026-12-04（509 苏女士「送2五花肉」）：数字直接跟菜名、省了量词。
+                        #    「送2五花肉」= 五花肉×2；没有量词也要认，否则整段丢失。
+                        #   ⚠️ 只认阿拉伯数字：「送五花肉」的"五"是菜名开头不是数量5，必须走下面的无数字分支=1份。
+                        mm2 = re.match(r"^(\d+)([\u4e00-\u9fa5]{2,})$", gp)
+                        if mm2:
+                            gname, gn = mm2.group(2), _num_from_str(mm2.group(1))
+                        else:
+                            gname, gn = gp, 1
                     gname = re.sub(r"^(?:个|份|盘|把|只|条|块|串|袋|瓶|盒)+", "", gname).strip()
                     if not _is_pure_dish(gname):
                         continue
@@ -855,6 +865,37 @@ def _expand_generic_dish(name):
     poultry = [r["name"] for r in rows
                if any(k in (r["name"] or "") for k in ("鸡", "掌中宝", "脚筋", "郡肝"))]
     return poultry or None
+
+
+def _parse_no_side_gift(note):
+    """⭐ 2026-12-04（517 李女士 15人餐）：「不要配菜赠品，换薄裙*1、肥牛*2…」
+    用户定义：「不要配菜赠品」= 不要【时令配菜(vegetable蔬菜类)】+【赠品项(drink水果/饮料)】这两类所有菜，
+    然后换成后面「换X*N」列出的食材。
+    返回 {"excluded_categories":["vegetable","drink"], "add_items":[{"name":..,"qty":N,"mode":"add"}], "hit":True}
+    或 None（没这写法）。
+    """
+    if not note or "不要配菜赠品" not in note and "不要配菜" not in note:
+        return None
+    # 确认是否含"换X*N"清单
+    m = re.search(r"换\s*(.+)$", note)
+    if not m:
+        return {"excluded_categories": ["vegetable", "drink"], "add_items": [], "hit": True}
+    tail = m.group(1)
+    # 「薄裙*1、肥牛*2、牛骰子*1、拌牛肉*2」→ 按顿号/逗号拆，每项 名称*份数
+    items = []
+    for part in re.split(r"[、,，]+", tail):
+        part = part.strip()
+        if not part:
+            continue
+        pm = re.match(r"^([\u4e00-\u9fa5]+)\s*\*\s*(\d+)$", part)
+        if pm:
+            items.append({"name": pm.group(1), "qty": int(pm.group(2)), "mode": "add"})
+        else:
+            # 没写*N的按1份（无量词写法）
+            pn = re.match(r"^([\u4e00-\u9fa5]{2,})$", part)
+            if pn:
+                items.append({"name": pn.group(1), "qty": 1, "mode": "add"})
+    return {"excluded_categories": ["vegetable", "drink"], "add_items": items, "hit": True}
 
 
 def _parse_dish_swaps(note):
