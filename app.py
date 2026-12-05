@@ -473,6 +473,34 @@ try:
 except Exception as _e:
     print(f"[init] clear_note_507 skipped: {_e}")
 
+# ===== 一次性迁移（2026-12-05）：滴滴配送单 → delivery_team=3 独立单 =====
+# 用户定：备注含「滴滴」= 滴滴配送，即使全包单也不跟任何团队有关（不进团队1/团队2结算）。
+# 迁移只跑一次；新录入单在 commit 时已按同样口径自动判定。
+try:
+    _db_didi = get_db()
+    _db_didi.execute(
+        "INSERT OR IGNORE INTO settings (key,value,note) "
+        "VALUES ('mig_didi_independent_20261205','1','一次性：备注含滴滴的单设delivery_team=3独立单')"
+    )
+    if _db_didi.execute("SELECT changes() c").fetchone()["c"]:
+        _rows = _db_didi.execute(
+            "SELECT id FROM orders WHERE deleted_at IS NULL "
+            "AND (note LIKE '%滴滴%' OR raw_text LIKE '%滴滴%')"
+        ).fetchall()
+        _ids = [r["id"] for r in _rows]
+        for _oid in _ids:
+            _db_didi.execute("UPDATE orders SET delivery_team=3 WHERE id=?", (_oid,))
+        _db_didi.commit()
+        if _ids:
+            try:
+                from db_backup import mark_write
+                mark_write()
+            except Exception:
+                pass
+        print("[init] 滴滴独立单迁移：%s" % _ids)
+except Exception as _e:
+    print(f"[init] didi_independent skipped: {_e}")
+
 # ===== 一次性数据修复：修正用餐日期 +1 天 的历史脏数据 =====
 try:
     _fixed4 = _fix_booking_date_off_by_one()
@@ -2012,20 +2040,23 @@ def create_order():
         matched = match_packages_in_db(parsed["packages"])
         # 分店模式：新单归属到当前账号所属门店（获客店=出餐店=本店；派单改派在后续批次做）
         _store = _u.get("store_id") or 1
+        # ⭐ 2026-12-05 用户定：备注含「滴滴」= 滴滴配送独立单(team=3)，即使全包单也不归任何团队。
+        #    看 note(用户可见备注) + chunk(原文) 任一含「滴滴」即判定。
+        _didi = "滴滴" in ((parsed.get("note") or "") + (chunk or ""))
         cur.execute("""
             INSERT INTO orders
             (raw_text, booking_date, booking_time, address, contact_name,
              contact_phone, amount, deposit, meal_time, pickup_time, note, status,
              created_by, created_by_name, entered_by, entered_by_name,
-             acquiring_store_id, fulfilling_store_id, setup_time)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?)
+             acquiring_store_id, fulfilling_store_id, setup_time, delivery_team)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?)
         """, (
             chunk, parsed["booking_date"], parsed["booking_time"],
             parsed["address"], parsed["contact_name"], parsed["contact_phone"],
             parsed["amount"], parsed["deposit"], parsed["meal_time"],
             parsed["pickup_time"], parsed["note"],
             _sign_uid, _sign_name, _u.get("id"), _entered_name,
-            _store, _store, parsed.get("setup_time", ""),
+            _store, _store, parsed.get("setup_time", ""), 3 if _didi else 1,
         ))
         order_id = cur.lastrowid
         order_ids.append(order_id)
@@ -6128,10 +6159,14 @@ def finance_team_summary():
     total = {"1": 0.0, "2": 0.0}
     per_owner = {}
     for r in rows:
+        # ⭐ 2026-12-05：滴滴独立单(delivery_team=3)不归任何团队，团队结算汇总里直接跳过。
+        _tv = str(r["team"])
+        if _tv not in ("1", "2"):
+            continue
         amt, out_amt, fuel_amt, units, pay_manual = _team_payable_parts(db, r["id"], r["team"])
         key = str(r["created_by"] or "0")
         e = per_owner.setdefault(key, {"1": {"amt":0.0,"n":0,"unsettled":0,"items":[]}, "2": {"amt":0.0,"n":0,"unsettled":0,"items":[]}})
-        t = str(r["team"]) if str(r["team"]) in ("1","2") else "1"
+        t = _tv
         e[t]["amt"] = round(e[t]["amt"] + amt, 2); e[t]["n"] += 1
         if not r["settled"]: e[t]["unsettled"] += 1
         total[t] = round(total[t] + amt, 2)
