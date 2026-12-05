@@ -473,9 +473,9 @@ try:
 except Exception as _e:
     print(f"[init] clear_note_507 skipped: {_e}")
 
-# ===== 一次性迁移（2026-12-05）：滴滴配送单 → delivery_team=3 独立单 =====
-# 用户定：备注含「滴滴」= 滴滴配送，即使全包单也不跟任何团队有关（不进团队1/团队2结算）。
-# 迁移只跑一次；新录入单在 commit 时已按同样口径自动判定。
+# ===== 一次性迁移（2026-12-05，2026-12-06 扩半包）：滴滴配送单 + 半包单 → delivery_team=3 独立单 =====
+# 用户定：①备注含「滴滴」= 滴滴配送；②半包单(setup_flag=0,只要食材平台配送) —— 两者都不跟任何团队有关，
+# 即使全包也不进团队1/团队2结算。迁移只跑一次；新录入单在 commit 时已按同样口径自动判定。
 try:
     _db_didi = get_db()
     _db_didi.execute(
@@ -485,7 +485,7 @@ try:
     if _db_didi.execute("SELECT changes() c").fetchone()["c"]:
         _rows = _db_didi.execute(
             "SELECT id FROM orders WHERE deleted_at IS NULL "
-            "AND (note LIKE '%滴滴%' OR raw_text LIKE '%滴滴%')"
+            "AND (note LIKE '%滴滴%' OR raw_text LIKE '%滴滴%' OR setup_flag=0)"
         ).fetchall()
         _ids = [r["id"] for r in _rows]
         for _oid in _ids:
@@ -497,9 +497,36 @@ try:
                 mark_write()
             except Exception:
                 pass
-        print("[init] 滴滴独立单迁移：%s" % _ids)
+        print("[init] 滴滴+半包独立单迁移：%s" % _ids)
 except Exception as _e:
     print(f"[init] didi_independent skipped: {_e}")
+
+# ===== 一次性迁移（2026-12-06）：半包单 → delivery_team=3 独立单 =====
+# 昨晚的 mig_didi_independent 标记已跑过，扩条件不会重跑 → 用独立新标记。
+# 用户定：半包(setup_flag=0,只要食材平台配送)不跟任何团队有关，不算团队1的配送工作。
+try:
+    _db_half = get_db()
+    _db_half.execute(
+        "INSERT OR IGNORE INTO settings (key,value,note) "
+        "VALUES ('mig_half_independent_20261206','1','一次性：半包单设delivery_team=3独立单')"
+    )
+    if _db_half.execute("SELECT changes() c").fetchone()["c"]:
+        _rows = _db_half.execute(
+            "SELECT id FROM orders WHERE deleted_at IS NULL AND setup_flag=0"
+        ).fetchall()
+        _ids = [r["id"] for r in _rows]
+        for _oid in _ids:
+            _db_half.execute("UPDATE orders SET delivery_team=3 WHERE id=?", (_oid,))
+        _db_half.commit()
+        if _ids:
+            try:
+                from db_backup import mark_write
+                mark_write()
+            except Exception:
+                pass
+        print("[init] 半包独立单迁移：%s单" % len(_ids))
+except Exception as _e:
+    print(f"[init] half_independent skipped: {_e}")
 
 # ===== 一次性数据修复：修正用餐日期 +1 天 的历史脏数据 =====
 try:
@@ -2083,6 +2110,10 @@ def create_order():
             _order_sf = None
         if _order_sf is not None:
             cur.execute("UPDATE orders SET setup_flag=? WHERE id=?", (_order_sf, order_id))
+        # ⭐ 2026-12-06 用户定「半包单也算独立单」：订单级 setup_flag=0(全部套餐都不搭建) → team=3，
+        #    不算团队1的配送工作（半包只要食材、由平台配送，跟团队无关）。混单任一搭建=1不算半包，不受影响。
+        if _order_sf == 0:
+            cur.execute("UPDATE orders SET delivery_team=3 WHERE id=?", (order_id,))
         results.append({"order_id": order_id, "name": parsed.get("contact_name", ""),
                         "date": parsed.get("booking_date", ""), "amount": parsed.get("amount", 0)})
 
