@@ -1,22 +1,16 @@
-[2026-12-05T16:52:59.566242 UTC] request /api/finance/team-sheet
+[2026-12-05T16:57:19.065272 UTC] request /api/prep/merged
 Traceback (most recent call last):
   File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 880, in full_dispatch_request
     rv = self.dispatch_request()
   File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 865, in dispatch_request
     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
-  File "/opt/render/project/src/app.py", line 6205, in finance_team_sheet
-    amt, outsource, fuel, units, pay_manual = _team_payable_parts(db, r["id"], team)
-                                              ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
-  File "/opt/render/project/src/app.py", line 6073, in _team_payable_parts
-    p = profit.order_profit(db, oid)
-  File "/opt/render/project/src/profit.py", line 667, in order_profit
-    auto = _auto_items(db, oid, cfg, setup=setup, o=o, pkgs=_pkgs, dishes=_dishes, bulk=bulk)
-  File "/opt/render/project/src/profit.py", line 628, in _auto_items
-    "food": {"amount": _food_cost(db, oid, o=o, pkgs=pkgs, dishes=dishes)},
-                       ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/opt/render/project/src/profit.py", line 492, in _food_cost
-    net = calc_order_ingredient_net(oid, _order=o, _pkgs=pkgs)
+  File "/opt/render/project/src/app.py", line 6823, in prep_merged
+    data = calc_merged_prep(order_ids)
+  File "/opt/render/project/src/calculator.py", line 1764, in calc_merged_prep
+    req = calc_order_requirements(o["id"])
+  File "/opt/render/project/src/calculator.py", line 794, in calc_order_requirements
+    ing_demand = calc_order_ingredient_net(order_id)
   File "/opt/render/project/src/calculator.py", line 532, in calc_order_ingredient_net
     _rows = [r for r in _rows if r["category"] not in _excluded_cats]
                                  ~^^^^^^^^^^^^
