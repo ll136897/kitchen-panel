@@ -1,13 +1,13 @@
-[2026-12-05T16:52:47.968337 UTC] request /api/finance/team-summary
+[2026-12-05T16:52:59.566242 UTC] request /api/finance/team-sheet
 Traceback (most recent call last):
   File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 880, in full_dispatch_request
     rv = self.dispatch_request()
   File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 865, in dispatch_request
     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
-  File "/opt/render/project/src/app.py", line 6131, in finance_team_summary
-    amt, out_amt, fuel_amt, units, pay_manual = _team_payable_parts(db, r["id"], r["team"])
-                                                ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/render/project/src/app.py", line 6205, in finance_team_sheet
+    amt, outsource, fuel, units, pay_manual = _team_payable_parts(db, r["id"], team)
+                                              ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
   File "/opt/render/project/src/app.py", line 6073, in _team_payable_parts
     p = profit.order_profit(db, oid)
   File "/opt/render/project/src/profit.py", line 667, in order_profit
