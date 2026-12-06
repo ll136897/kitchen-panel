@@ -456,20 +456,21 @@ except Exception as _e:
 # ===== 一次性迁移（2026-12-05）：507 杨女士备注清空（用户明确要求）=====
 # 用 settings 标记只跑一次；确保线上 db 也生效（不依赖本地手动改库）。
 try:
-    _db_note = get_db()
-    _db_note.execute(
-        "INSERT OR IGNORE INTO settings (key,value,note) "
-        "VALUES ('mig_clear_note_507_20261205','1','一次性：507杨女士备注清空，用户要求')"
-    )
-    if _db_note.execute("SELECT changes() c").fetchone()["c"]:
-        _db_note.execute("UPDATE orders SET note='' WHERE id=507")
-        _db_note.commit()
-        try:
-            from db_backup import mark_write
-            mark_write()
-        except Exception:
-            pass
-        print("[init] 507备注已清空")
+    # ⚠️ 2026-12-06 修 database is locked：with 连接确保关闭（gunicorn 多 worker）
+    with get_db() as _db_note:
+        _db_note.execute(
+            "INSERT OR IGNORE INTO settings (key,value,note) "
+            "VALUES ('mig_clear_note_507_20261205','1','一次性：507杨女士备注清空，用户要求')"
+        )
+        if _db_note.execute("SELECT changes() c").fetchone()["c"]:
+            _db_note.execute("UPDATE orders SET note='' WHERE id=507")
+            _db_note.commit()
+            try:
+                from db_backup import mark_write
+                mark_write()
+            except Exception:
+                pass
+            print("[init] 507备注已清空")
 except Exception as _e:
     print(f"[init] clear_note_507 skipped: {_e}")
 
@@ -477,27 +478,29 @@ except Exception as _e:
 # 用户定：①备注含「滴滴」= 滴滴配送；②半包单(setup_flag=0,只要食材平台配送) —— 两者都不跟任何团队有关，
 # 即使全包也不进团队1/团队2结算。迁移只跑一次；新录入单在 commit 时已按同样口径自动判定。
 try:
-    _db_didi = get_db()
-    _db_didi.execute(
-        "INSERT OR IGNORE INTO settings (key,value,note) "
-        "VALUES ('mig_didi_independent_20261205','1','一次性：备注含滴滴的单设delivery_team=3独立单')"
-    )
-    if _db_didi.execute("SELECT changes() c").fetchone()["c"]:
-        _rows = _db_didi.execute(
-            "SELECT id FROM orders WHERE deleted_at IS NULL "
-            "AND (note LIKE '%滴滴%' OR raw_text LIKE '%滴滴%' OR setup_flag=0)"
-        ).fetchall()
-        _ids = [r["id"] for r in _rows]
-        for _oid in _ids:
-            _db_didi.execute("UPDATE orders SET delivery_team=3 WHERE id=?", (_oid,))
-        _db_didi.commit()
-        if _ids:
-            try:
-                from db_backup import mark_write
-                mark_write()
-            except Exception:
-                pass
-        print("[init] 滴滴+半包独立单迁移：%s" % _ids)
+    # ⚠️ 2026-12-06 修 database is locked：迁移必须 with 连接、退出关闭。
+    #    gunicorn 多 worker 每个启动都跑迁移，旧版 get_db() 开连接不关 → 多连接持写锁 → 用户录单 INSERT 锁死。
+    with get_db() as _db_didi:
+        _db_didi.execute(
+            "INSERT OR IGNORE INTO settings (key,value,note) "
+            "VALUES ('mig_didi_independent_20261205','1','一次性：备注含滴滴的单设delivery_team=3独立单')"
+        )
+        if _db_didi.execute("SELECT changes() c").fetchone()["c"]:
+            _rows = _db_didi.execute(
+                "SELECT id FROM orders WHERE deleted_at IS NULL "
+                "AND (note LIKE '%滴滴%' OR raw_text LIKE '%滴滴%' OR setup_flag=0)"
+            ).fetchall()
+            _ids = [r["id"] for r in _rows]
+            for _oid in _ids:
+                _db_didi.execute("UPDATE orders SET delivery_team=3 WHERE id=?", (_oid,))
+            _db_didi.commit()
+            if _ids:
+                try:
+                    from db_backup import mark_write
+                    mark_write()
+                except Exception:
+                    pass
+            print("[init] 滴滴+半包独立单迁移：%s" % _ids)
 except Exception as _e:
     print(f"[init] didi_independent skipped: {_e}")
 
@@ -505,26 +508,27 @@ except Exception as _e:
 # 昨晚的 mig_didi_independent 标记已跑过，扩条件不会重跑 → 用独立新标记。
 # 用户定：半包(setup_flag=0,只要食材平台配送)不跟任何团队有关，不算团队1的配送工作。
 try:
-    _db_half = get_db()
-    _db_half.execute(
-        "INSERT OR IGNORE INTO settings (key,value,note) "
-        "VALUES ('mig_half_independent_20261206','1','一次性：半包单设delivery_team=3独立单')"
-    )
-    if _db_half.execute("SELECT changes() c").fetchone()["c"]:
-        _rows = _db_half.execute(
-            "SELECT id FROM orders WHERE deleted_at IS NULL AND setup_flag=0"
-        ).fetchall()
-        _ids = [r["id"] for r in _rows]
-        for _oid in _ids:
-            _db_half.execute("UPDATE orders SET delivery_team=3 WHERE id=?", (_oid,))
-        _db_half.commit()
-        if _ids:
-            try:
-                from db_backup import mark_write
-                mark_write()
-            except Exception:
-                pass
-        print("[init] 半包独立单迁移：%s单" % len(_ids))
+    # ⚠️ 2026-12-06 修 database is locked：with 连接确保关闭（gunicorn 多 worker 各跑一次迁移）
+    with get_db() as _db_half:
+        _db_half.execute(
+            "INSERT OR IGNORE INTO settings (key,value,note) "
+            "VALUES ('mig_half_independent_20261206','1','一次性：半包单设delivery_team=3独立单')"
+        )
+        if _db_half.execute("SELECT changes() c").fetchone()["c"]:
+            _rows = _db_half.execute(
+                "SELECT id FROM orders WHERE deleted_at IS NULL AND setup_flag=0"
+            ).fetchall()
+            _ids = [r["id"] for r in _rows]
+            for _oid in _ids:
+                _db_half.execute("UPDATE orders SET delivery_team=3 WHERE id=?", (_oid,))
+            _db_half.commit()
+            if _ids:
+                try:
+                    from db_backup import mark_write
+                    mark_write()
+                except Exception:
+                    pass
+            print("[init] 半包独立单迁移：%s单" % len(_ids))
 except Exception as _e:
     print(f"[init] half_independent skipped: {_e}")
 
