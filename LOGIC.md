@@ -885,6 +885,9 @@
   3. ❌ `git add kitchen.db` / 把 db 推进提交
   - 正确做法：`kitchen.db` 的 skip-worktree **永远保持开启**；只 `git add` 改动过的代码/文档文件；`git merge FETCH_HEAD -X theirs` 时 skip-worktree 会保护工作区里的 db 文件不被覆盖（仅动 index，不碰磁盘文件）。
 - **机制说明**：`db_backup.py` 周期性把线上库推到 GitHub；我的 dance 若先 `checkout -- kitchen.db`，会把 GitHub 上过期/含重复单的 db 拉回本地工作区，我再据此汇报或误 push，脏数据就「复活」回线上（Render 重启/重拉时尤其明显）。徐先生案（2026-11-04）：线上仅 1 单（用户改好的），本地镜像却漂出 5 个相同电话/金额/装备的重复单——全部是过期镜像，非线上真数据。
+- ⭐⭐ **每个写路径都必须 `mark_write()`（2026-12-06 血的教训）**：`create_order`（录入订单）曾**漏调** `mark_write`——录的单只在线上容器db、没推GitHub；下午部署新容器从GitHub恢复旧db → **11:39 截图里的 8 单全部被冲掉、且备份里找不到无法自动恢复**。
+  - **铁律**：任何写 `orders`/改数据的接口，commit 后必须 `from db_backup import mark_write; mark_write()`，否则数据活不过下次部署。改单/迁移都调了，唯独录单漏了——检查新写路径时必对这一条。
+  - 排查"数据消失"：先分清【线上容器db】vs【GitHub备份db】——`db_backup` 只在 mark_write 后才推；没推的数据部署即丢。看 git log 里 `auto: backup kitchen.db` 的提交内容判断备份到哪一版。
 - **本地镜像漂移了怎么办**：直接 `sqlite3`/`python` 清掉本地脏行（**不 push**），或重新从线上拉；但绝不 `git checkout` 恢复。清本地只为让我自己查询不误报，不影响线上。
 
 ## 变更记录

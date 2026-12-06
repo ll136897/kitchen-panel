@@ -2122,6 +2122,14 @@ def create_order():
                         "date": parsed.get("booking_date", ""), "amount": parsed.get("amount", 0)})
 
     db.commit()
+    # ⭐⭐ 2026-12-06 修「录的单部署后消失」：录入是唯一漏掉 mark_write 的写路径！
+    #    数据只在线上容器db里、没推GitHub → 部署时新容器从GitHub恢复旧db → 今天的单全被冲掉
+    #    （11:39截图有8单、下午部署后全没=就是这个）。改单/迁移都调了，唯独录单漏了。
+    try:
+        from db_backup import mark_write
+        mark_write()   # 立即预约备份，避免下次部署被旧备份覆盖
+    except Exception:
+        pass
     # 单/批量都带上 count 与 order_ids，前端不用区分两种返回
     return jsonify({"ok": True, "batch": len(results) > 1, "count": len(results),
                     "order_ids": order_ids, "orders": results,
