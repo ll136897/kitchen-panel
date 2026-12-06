@@ -459,6 +459,9 @@ def prime_calc_cache(db):
     _PKG_ING_CACHE = {}
     for r in cur.execute("SELECT package_id, per_package, portion_count, cost_only, ingredient_id FROM package_ingredients"):
         d = dict(r); d["id"] = d["ingredient_id"]
+        # ⭐ 2026-12-06 修 KeyError:'category'：缓存行需带 category，否则「不要配菜赠品」过滤
+        #    (_excluded_cats) 读 r["category"] 时崩（走 prime 缓存的合并/批量路径触发）。
+        d["category"] = (_ING_BY_ID.get(d["ingredient_id"]) or {}).get("category")
         _PKG_ING_CACHE.setdefault(r["package_id"], []).append(d)
     _DISH = {r["id"]: dict(r) for r in cur.execute("SELECT id, name, cost FROM dishes")}
     _DISH_ING = {}
