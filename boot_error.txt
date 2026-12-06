@@ -1,1 +1,18 @@
-worker(pid=66) 启动成功，app import OK
+[2026-12-06T01:57:01.232924 UTC] request /api/orders
+Traceback (most recent call last):
+  File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 880, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 865, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/render/project/src/app.py", line 2073, in create_order
+    cur.execute("""
+    ~~~~~~~~~~~^^^^
+        INSERT INTO orders
+        ^^^^^^^^^^^^^^^^^^
+    ...<11 lines>...
+        _store, _store, parsed.get("setup_time", ""), 3 if _didi else 1,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ))
+    ^^
+sqlite3.OperationalError: database is locked
