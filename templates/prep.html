@@ -236,7 +236,9 @@
     font-size:11px;font-weight:800;cursor:pointer;user-select:none}
   .bflag.on{background:#eaf7ee;border-color:#27ae60;color:#1b7a43}
   .bmain{flex:1;min-width:0;line-height:1.22}
-  .bline1{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+  /* ⭐ 2026-12-06：第一行空隙内缩——半包单「名字+半+归属+时间」挤在一行，
+     6px 间隙会把时间顶到框边/名字被省略。gap 6→3px 同时收紧三处间隙，不增行高、不动版面。 */
+  .bline1{display:flex;align-items:baseline;justify-content:space-between;gap:3px}
   /* 客户名：单行不改行（放不下才末尾省略），至少 5 字宽起步 */
   .bname{font-weight:800;color:#2b1e14;font-size:13px;min-width:5.2em;flex:1 1 auto;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
