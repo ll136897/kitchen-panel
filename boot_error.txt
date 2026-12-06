@@ -1,17 +1,1 @@
-[2026-12-05T16:57:19.065272 UTC] request /api/prep/merged
-Traceback (most recent call last):
-  File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 880, in full_dispatch_request
-    rv = self.dispatch_request()
-  File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 865, in dispatch_request
-    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
-  File "/opt/render/project/src/app.py", line 6823, in prep_merged
-    data = calc_merged_prep(order_ids)
-  File "/opt/render/project/src/calculator.py", line 1764, in calc_merged_prep
-    req = calc_order_requirements(o["id"])
-  File "/opt/render/project/src/calculator.py", line 794, in calc_order_requirements
-    ing_demand = calc_order_ingredient_net(order_id)
-  File "/opt/render/project/src/calculator.py", line 532, in calc_order_ingredient_net
-    _rows = [r for r in _rows if r["category"] not in _excluded_cats]
-                                 ~^^^^^^^^^^^^
-KeyError: 'category'
+worker(pid=66) 启动成功，app import OK
