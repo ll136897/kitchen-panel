@@ -175,6 +175,58 @@ def check_remote_db():
         force_delete(tmp)
 
 
+# ---------------- 2.5) 数据保护：线上有没有"还没备份"的订单（覆盖前必查） ----------------
+def check_data_safety():
+    """⭐ 2026-12-06 血的教训加的强制拦截：
+    线上容器db可能有新录的单还没推GitHub，此时部署=新容器从GitHub恢复旧db→新单全丢。
+    对比线上 /api/version 的 db.orders 和 GitHub 备份的订单数，线上更多就拦下来。"""
+    print("\n[2.5] 数据保护：线上订单是否都已备份（部署会覆盖未备份数据）")
+    import json as _json
+    url = "https://kitchen-panel.onrender.com/api/version"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "predeploy-check"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = _json.loads(r.read().decode("utf-8"))
+    except Exception as e:
+        warn("线上db状态", "取不到 /api/version（%s）——无法确认数据是否已备份，请人工确认" % e)
+        return
+
+    live = (d.get("db") or {}).get("orders")
+    bk = d.get("backup") or {}
+    dirty = bk.get("dirty")
+    if live is None:
+        warn("线上db状态", "版本接口没返回 db.orders（旧版？部署后才有此字段）——无法自动核对")
+        return
+
+    # 线上有未备份改动 或 明确标脏 → 拦截
+    if dirty:
+        bad("线上数据未备份", "线上标记 dirty=True（有写入还没推GitHub）——现在部署会丢数据！等备份完成再部署")
+        return
+
+    # 再和 GitHub 备份订单数硬对比（双保险）
+    tmp = os.path.join(HERE, "_predeploy_safety.db")
+    try:
+        raw_url = "https://raw.githubusercontent.com/ll136897/kitchen-panel/main/kitchen.db"
+        req = urllib.request.Request(raw_url, headers={"User-Agent": "predeploy-check"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+        with open(tmp, "wb") as f:
+            f.write(data)
+        c = sqlite3.connect(tmp)
+        gh_n = c.execute("SELECT COUNT(*) FROM orders WHERE deleted_at IS NULL").fetchone()[0]
+        c.close()
+        if live > gh_n:
+            bad("线上有未备份订单", "线上 %d 单 > GitHub备份 %d 单，差 %d 单！部署会用备份覆盖、这 %d 单会丢。"
+                "请先让线上备份完成（确认 git log 有 auto: backup kitchen.db 且订单数追平）再部署。"
+                % (live, gh_n, live - gh_n, live - gh_n))
+        else:
+            ok("线上数据已备份", "线上 %d 单 ≤ GitHub备份 %d 单，部署不会丢数据" % (live, gh_n))
+    except Exception as e:
+        warn("账单硬对比", "取GitHub备份失败（%s）——已看 dirty 标志，请人工确认再部署" % e)
+    finally:
+        force_delete(tmp)
+
+
 # ---------------- 3) 静态检查：python 编译 + 模板 JS ----------------
 def check_static():
     print("\n[3] 静态检查")
@@ -400,6 +452,7 @@ def main():
     print("=" * 62)
     check_git()
     check_remote_db()
+    check_data_safety()      # ⭐ 数据保护：线上有未备份订单就拦下来，不许部署
     check_static()
     if "--quick" in sys.argv:
         print("\n(--quick：跳过起服务验证)")

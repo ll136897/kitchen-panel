@@ -1353,9 +1353,28 @@ def api_version():
         uptime_hours = round((_t2.time() - _kst["boot_ts"]) / 3600.0, 1)
     except Exception:
         pass
+    # ⭐ 2026-12-06：线上db状态 + 备份状态（部署前自检用，判断是否会覆盖掉未备份数据）
+    #    只给计数/时间，不泄露客户隐私。predeploy_check 对比线上订单数 vs GitHub备份订单数。
+    db_info, backup_info = {}, {}
+    try:
+        _c = get_db()
+        db_info = {
+            "orders": _c.execute("SELECT COUNT(*) c FROM orders WHERE deleted_at IS NULL").fetchone()["c"],
+            "max_id": _c.execute("SELECT MAX(id) m FROM orders").fetchone()["m"],
+            "max_booking_date": _c.execute("SELECT MAX(booking_date) d FROM orders WHERE deleted_at IS NULL").fetchone()["d"],
+        }
+        _c.close()
+    except Exception:
+        pass
+    try:
+        from db_backup import backup_status as _bs
+        backup_info = _bs()   # {configured, last_backup, last_ok, last_write, dirty}
+    except Exception:
+        pass
     return jsonify({"ok": True, "deployed_at": deployed_at, "sha": sha,
                     "latest_change": latest, "boot_at": boot_at,
-                    "uptime_hours": uptime_hours})
+                    "uptime_hours": uptime_hours,
+                    "db": db_info, "backup": backup_info})
 
 
 # ===== 页面 =====
