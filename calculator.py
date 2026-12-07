@@ -532,20 +532,29 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
         # 保留唯一真相来源，使 calc 与 preview(本就排除 cost_only 行)口径统一。
         _normal_ids = {r["id"] for r in _rows if not r["cost_only"]}
         _rows = [r for r in _rows if not (r["cost_only"] and r["id"] in _normal_ids)]
-        # ⭐ 不要配菜赠品：跳过 vegetable(时令配菜) + drink(赠品水果饮料) 类
-        if _excluded_cats:
-            _rows = [r for r in _rows if r["category"] not in _excluded_cats]
-        # ⭐ 2026-12-08 不要禽类：按菜名排除鸡肉整类（6道），DB category 是 meat 不能按类目排
-        if _excluded_names:
-            _rows = [r for r in _rows if r["name"] not in _excluded_names]
+        # ⭐ 2026-12-08 用户定铁律：「菜单里本来有的东西，备注说不要，不能在备餐表直接删掉，
+        #    要保留并划掉、数量归零，不然备货的人不知道有这个东西被客户不要了」。
+        #    与换出菜（swapped_out）同一套处理：不排除行，而是标记划掉+归零（见下）。
+        #    不要配菜赠品=vegetable+drink 整类；不要赠品=drink；不要禽类=6道鸡肉（按菜名）。
         for r in _rows:
             amount = r["per_package"] * pk["quantity"]
             pc = r["portion_count"] or 1
             iid = r["id"]
+            # 是否命中「不要」类/名→整项划掉（记 base_need 供显示原量）
+            _excluded = (bool(_excluded_cats) and r["category"] in _excluded_cats) or \
+                        (bool(_excluded_names) and r["name"] in _excluded_names)
             if iid not in ing_demand:
                 ing_demand[iid] = {"total": 0, "per_package": r["per_package"],
                                    "order_qty": 0, "portion_count": pc,
                                    "total_portions": 0, "cost_only": bool(r["cost_only"])}
+            if _excluded:
+                # 记下套餐原量（划掉后显示「原X克/份，客户不要」），数量不累加、整项归零
+                if not ing_demand[iid].get("base_need"):
+                    ing_demand[iid]["base_need"] = amount
+                    ing_demand[iid]["base_portions"] = pc * pk["quantity"]
+                ing_demand[iid]["swapped_out"] = True     # 复用换出标记：前端划线+全0
+                ing_demand[iid]["swap_out_qty"] = ing_demand[iid].get("swap_out_qty", 0) + pc * pk["quantity"]
+                continue                                   # 不把"不要"的克数加进 total
             ing_demand[iid]["total"] += amount
             # per_package/portion_count 取用量最大的套餐作为代表
             if amount > ing_demand[iid]["per_package"] * ing_demand[iid]["order_qty"]:
@@ -1148,10 +1157,9 @@ def preview_parse(raw_text):
                 WHERE pi.package_id = ? AND pi.cost_only = 0
             """, (pk["package_id"],))
             for r in cur.fetchall():
-                if _excluded_cats and r["category"] in _excluded_cats:
-                    continue   # 不要配菜赠品：跳过蔬菜/水果饮料类
-                if _excluded_names and r["name"] in _excluded_names:
-                    continue   # 不要禽类：跳过鸡肉整类（麻辣鸡尖/郡肝/鸡腿肉/掌中宝/鸡脚筋/鸡翅根）
+                # ⭐ 2026-12-08：备注说「不要」的菜【保留但划掉】（与换出同机制），不直接从备餐表删除。
+                _excluded = (bool(_excluded_cats) and r["category"] in _excluded_cats) or \
+                            (bool(_excluded_names) and r["name"] in _excluded_names)
                 amount = r["per_package"] * pk["quantity"]
                 pc = r["portion_count"] or 1
                 if r["id"] not in preview_ing:
@@ -1167,6 +1175,13 @@ def preview_parse(raw_text):
                         "base_need": 0,          # 套餐本来用量（换菜前），用于弹窗拆分展示「原套餐 + 换入」
                         "base_portions": 0,
                     }
+                if _excluded:
+                    # 客户不要：记原量供划线显示，need 保持0、打 swapped_out
+                    preview_ing[r["id"]]["base_need"] += amount
+                    preview_ing[r["id"]]["base_portions"] += pc * pk["quantity"]
+                    preview_ing[r["id"]]["swapped_out"] = True
+                    preview_ing[r["id"]]["swap_out_qty"] = preview_ing[r["id"]].get("swap_out_qty", 0) + pc * pk["quantity"]
+                    continue
                 preview_ing[r["id"]]["need"] += amount
                 preview_ing[r["id"]]["base_need"] += amount
                 preview_ing[r["id"]]["total_packages"] += pk["quantity"]
@@ -1891,6 +1906,10 @@ def calc_merged_prep(order_ids):
                 v["swap_out_qty"] = 0
             else:
                 v["base_need"] = v.get("base_need", 0)  # 透传给渲染层显示「原X，已换出」
+                # ⭐ 2026-12-08：换出/不要项数据也归零（与真相源输出段口径一致），
+                #    避免别的消费方误用 portion_size=1500 之类的原值（前端 isOut 分支虽已显示0）。
+                v["total_portions"] = 0
+                v["portion_size"] = 0
         # 客户报餐具数的标注：所有来源单都报同一个数 → 显示具体数字；混合情况只标「按客户数」，不误导
         _vals = set(x for x in v.get("ut_vals", []) if x)
         if _vals:
