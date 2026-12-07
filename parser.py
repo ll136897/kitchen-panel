@@ -917,6 +917,8 @@ def _parse_no_side_gift(note):
     ⭐ 2026-12-08 扩展「不要禽类/鸡类/鸡肉」= 不要鸡肉整个类目（6道：麻辣鸡尖/葱香小郡肝/蒜香鸡腿肉/
     秘制掌中宝/麻辣鸡脚筋/奥尔良鸡翅根），用 excluded_names 按菜名排除（数据库 category 是 meat 未细分，
     不能按 category 排除，否则牛肉猪肉也被去掉）。用户原话「禽类、鸡类都是指鸡肉那一整个类目」。
+    ⭐ 2026-12-08 扩展「不要赠品」= 只不要 drink 类（应季水果+饮料一瓶），用户明确「赠品是菜单一个含饮料水果的类目」。
+    注意与「不要配菜赠品」区分：后者=蔬菜+赠品两类都不要；单说「不要赠品」只去 drink、不动蔬菜。
     返回 {"excluded_categories":[...], "excluded_names":[...], "add_items":[...], "hit":True} 或 None。
     """
     if not note:
@@ -931,11 +933,20 @@ def _parse_no_side_gift(note):
     if poultry_hit:
         excluded_names = _expand_generic_dish("禽类") or []
 
-    if "不要配菜赠品" not in note and "不要配菜" not in note and not poultry_hit:
+    # ⭐ 2026-12-08：不要赠品 → 只排除 drink 类（赠品=饮料水果这个类目，与蔬菜无关）
+    side_gift_hit = ("不要配菜赠品" in note or "不要配菜" in note)
+    gift_only_hit = any(kw in note for kw in ("不要赠品", "不要水果", "不要饮料", "不要赠品饮料"))
+    if not side_gift_hit and not gift_only_hit and not poultry_hit:
         return None
     # 确认是否含"换X*N"清单
     m = re.search(r"换\s*(.+)$", note)
-    cats = ["vegetable", "drink"] if ("不要配菜赠品" in note or "不要配菜" in note) else []
+    # 配菜赠品=蔬菜+饮料水果两类；单说不要赠品=只 drink 类；两者并存时取并集（仍是两类）
+    if side_gift_hit:
+        cats = ["vegetable", "drink"]
+    elif gift_only_hit:
+        cats = ["drink"]
+    else:
+        cats = []
     if not m:
         return {"excluded_categories": cats, "excluded_names": excluded_names, "add_items": [], "hit": True}
     tail = m.group(1)
