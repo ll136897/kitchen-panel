@@ -439,6 +439,9 @@
   #rawFoot .os-btn.cur{background:#1e8449;border-color:#16603a;box-shadow:0 0 0 2px #fff inset}
   .os-btn.primary{background:#27ae60;color:#fff;border-color:#27ae60}
   .os-btn.ghost{background:#fff}
+  /* ⭐ 2026-12-08：删除键二次确认态——微信内置浏览器等会拦截 confirm()，
+     改为点第一次变「⚠️再点确认」内联二次确认，不依赖浏览器弹窗、不增版面 */
+  #rawDeleteBtn.arm{background:#c0392b;border-color:#c0392b}
   .os-sum{font-size:13px;color:var(--muted);line-height:1.7}
   .os-pack{font-size:14px;font-weight:700;margin:6px 0 4px}
   .os-note{font-size:13px;color:#8a4b00;background:#fff8ec;border-radius:8px;padding:6px 9px;margin:6px 0}
@@ -2004,6 +2007,7 @@ function closeRaw(){
   if(m) m.classList.remove('on');
   if(sh) sh.classList.remove('on');
   _rawOid = null;
+  if(typeof resetRawDel==='function') resetRawDel();   // 关闭弹窗时复位删除键二次确认态
 }
 function rawToFocus(){ const oid=_rawOid; closeRaw(); if(oid) enterFocus(oid); }
 
@@ -2031,10 +2035,29 @@ function rawAssignTeam(team){
   }).catch(()=>{ if(typeof showToast==='function') showToast('网络异常，稍后再试'); });
 }
 // ⭐ 2026-11-28：彻底删除原订单——与订单页「彻底删除」同一个接口，不可恢复，需确认。
+// ⭐ 2026-12-08 修「点删除没反应」：微信内置浏览器等拦截 confirm()，弹不出确认框 →
+//    rawPurge 里 !confirm 直接 return，看着像点了没反应。改为【内联二次确认】：
+//    第1次点把按钮变红显示「⚠️再点确认」，第2次点才真删；4秒无操作自动复位。不依赖浏览器弹窗、不增版面。
+let _rawDelArmed = false, _rawDelTimer = null;
+function resetRawDel(){
+  _rawDelArmed = false;
+  const b = document.getElementById('rawDeleteBtn');
+  if(b){ b.classList.remove('arm'); b.textContent = '🗑 删除'; }
+  if(_rawDelTimer){ clearTimeout(_rawDelTimer); _rawDelTimer = null; }
+}
 function rawPurge(){
   const o = ((prepData && prepData.orders) || []).find(x=>x.id===_rawOid);
   if(!o) return;
-  if(!confirm(`彻底删除 #${o.id} ${o.contact_name||''} 这单？不可恢复（与订单页彻底删除一样）`)) return;
+  const btn = document.getElementById('rawDeleteBtn');
+  if(!_rawDelArmed){
+    _rawDelArmed = true;
+    if(btn){ btn.classList.add('arm'); btn.textContent = '⚠️再点确认'; }
+    if(typeof showToast==='function') showToast(`第2次点「再点确认」才真删 #${o.id} ${o.contact_name||''}，4秒内有效`);
+    if(_rawDelTimer) clearTimeout(_rawDelTimer);
+    _rawDelTimer = setTimeout(resetRawDel, 4000);
+    return;
+  }
+  resetRawDel();
   fetch('/api/orders/'+o.id+'/purge', {method:'DELETE'})
   .then(r=>r.json()).then(d=>{
     if(!d || !d.ok){ if(typeof showToast==='function') showToast((d&&d.msg)||'删除失败'); return; }
