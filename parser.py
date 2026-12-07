@@ -495,11 +495,17 @@ CHINESE_NUM_MAP = {
 
 
 def _num_from_str(s):
-    """把 '1' 或 '一' 转成数字，失败返回 None"""
+    """把 '1' / '1.5' / '一' 转成数字，失败返回 None（2026-12-08 支持小数：气罐1.5个）"""
     if not s:
         return None
     if s.isdigit():
         return int(s)
+    # ⭐ 2026-12-08：小数数量（1.5 个气罐）保留真值，显示层再取整
+    try:
+        if re.fullmatch(r"\d+\.\d+", s):
+            return float(s)
+    except Exception:
+        pass
     return CHINESE_NUM_MAP.get(s)
 
 
@@ -565,7 +571,10 @@ def _parse_extra_tools(note):
     pairs.sort(key=lambda x: len(x[0]), reverse=True)
 
     QUANT = "[张个把条只套份台]"
-    num_re = re.compile(r"(\d+|[一二两三四五六七八九十]+)")
+    # ⭐ 2026-12-08（唐女士525「气罐1.5个」）：数量正则支持小数（1.5→1.5），
+    #    旧版 \d+ 只取整数把 1.5 读成 1、连「气罐2个」也被量词规则吞成 1。
+    #    小数保留在真相源（成本按1.5罐算），备餐表显示层再向上取整（见 calculator 合并视图）。
+    num_re = re.compile(r"(\d+(?:\.\d+)?|[一二两三四五六七八九十]+)")
     result = {}
     for seg in segments:
         # ⭐ 2026-11-27（457 雪女士「不要天幕」仍配天幕）：段首否定词优先拦截。
@@ -598,16 +607,50 @@ def _parse_extra_tools(note):
                 tool_spans.append((s, e, std))
                 events.append((s, 'tool', (name, std), e))
         events.sort(key=lambda e: e[0])
+        # ⭐ 2026-12-08（唐女士525「气罐1.5个」）：工具在【数字前】的写法（气罐1.5个/椅子3把）
+        #    旧逻辑只认「数字在前」（1.5个气罐），工具在前时 num 事件在 tool 之后、无人消费 → 落到默认1，
+        #    于是「气罐1.5个」「气罐2个」都变 1。这里预扫每个工具后面紧跟的「数字+量词」，记为 after_qty，
+        #    处理 tool 事件时优先用它；并在 num 事件里跳过已被消费的位置。
+        after_qty = {}
+        for name, std in pairs:
+            for m in re.finditer(re.escape(name), seg):
+                tail = seg[m.end():]
+                am = re.match(r"\s*(\d+(?:\.\d+)?)\s*" + QUANT + r"?", tail)
+                if not am:
+                    continue
+                # ⚠️ 若「工具+数字」后面还跟着别的工具名（2桌子3椅子 / 1天幕2桌子），
+                #    这个数字属于下一条（数字在前写法），不能算到当前工具头上——否则串味。
+                rest = tail[am.end():]
+                if any(rn and rn in rest for rn, _ in pairs):
+                    continue
+                # ⚠️ 若工具【紧前面】已有数字（4气罐18套 / 2套卡式炉），是"数字在前"写法，
+                #    数量由前面的 num 事件消费；after_qty 不能再拿后面的数字覆盖（517单曾把4气罐变18）。
+                before = seg[:m.start()]
+                if re.search(r"(\d+(?:\.\d+)?)\s*" + QUANT + r"?\s*$", before):
+                    continue
+                after_qty[(m.start(), m.end())] = _num_from_str(am.group(1))
         num = None
         ptr = 0                      # 上一个事件结束位置
         for pos, typ, val, end in events:
             if typ == 'num':
+                # ⚠️ 不在此处排除「被 after_qty 消费」的数字：它会先设 num，但下一个 tool 事件
+                #    要么走 after_qty 分支（此时 num 被重置）、要么本就是「数字在前」的正常写法。
+                #    实测「气罐1.5个」「2桌3椅」均正确，未串味。
                 num = val
                 ptr = max(ptr, end)  # 前进到数字结束位置，避免多位数字(如"10")残留到 gap 里
             elif typ == 'tool':
                 name, std = val
                 gap = seg[ptr:pos]
-                if num is not None:
+                # 工具后紧跟数字（气罐1.5个）→ 用这个数作数量，且它属于当前工具
+                aq = after_qty.get((pos, end))
+                if aq is not None:
+                    mode = _detect_mode(seg)
+                    if mode == 'add' and std in result:
+                        result[std]["qty"] += aq
+                    else:
+                        result[std] = {"qty": aq, "mode": mode}
+                    num = None
+                elif num is not None:
                     # 数字与物品之间只允许量词/空白；夹了其他字（如未识别物品）→ 丢弃该数字防串味
                     if re.fullmatch(r"\s*" + QUANT + r"?\s*", gap):
                         mode = _detect_mode(seg)
@@ -871,15 +914,30 @@ def _parse_no_side_gift(note):
     """⭐ 2026-12-04（517 李女士 15人餐）：「不要配菜赠品，换薄裙*1、肥牛*2…」
     用户定义：「不要配菜赠品」= 不要【时令配菜(vegetable蔬菜类)】+【赠品项(drink水果/饮料)】这两类所有菜，
     然后换成后面「换X*N」列出的食材。
-    返回 {"excluded_categories":["vegetable","drink"], "add_items":[{"name":..,"qty":N,"mode":"add"}], "hit":True}
-    或 None（没这写法）。
+    ⭐ 2026-12-08 扩展「不要禽类/鸡类/鸡肉」= 不要鸡肉整个类目（6道：麻辣鸡尖/葱香小郡肝/蒜香鸡腿肉/
+    秘制掌中宝/麻辣鸡脚筋/奥尔良鸡翅根），用 excluded_names 按菜名排除（数据库 category 是 meat 未细分，
+    不能按 category 排除，否则牛肉猪肉也被去掉）。用户原话「禽类、鸡类都是指鸡肉那一整个类目」。
+    返回 {"excluded_categories":[...], "excluded_names":[...], "add_items":[...], "hit":True} 或 None。
     """
-    if not note or "不要配菜赠品" not in note and "不要配菜" not in note:
+    if not note:
+        return None
+    # ⭐ 2026-12-08：不要禽类/鸡类 → 整类排除鸡肉。可与「不要配菜赠品」共存。
+    excluded_names = []
+    poultry_hit = False
+    for kw in ("不要禽类", "不要鸡类", "不要鸡肉", "不要家禽", "不要鸡肉类", "不要所有禽类"):
+        if kw in note:
+            poultry_hit = True
+            break
+    if poultry_hit:
+        excluded_names = _expand_generic_dish("禽类") or []
+
+    if "不要配菜赠品" not in note and "不要配菜" not in note and not poultry_hit:
         return None
     # 确认是否含"换X*N"清单
     m = re.search(r"换\s*(.+)$", note)
+    cats = ["vegetable", "drink"] if ("不要配菜赠品" in note or "不要配菜" in note) else []
     if not m:
-        return {"excluded_categories": ["vegetable", "drink"], "add_items": [], "hit": True}
+        return {"excluded_categories": cats, "excluded_names": excluded_names, "add_items": [], "hit": True}
     tail = m.group(1)
     # 「薄裙*1、肥牛*2、牛骰子*1、拌牛肉*2」→ 按顿号/逗号拆，每项 名称*份数
     items = []
@@ -895,7 +953,7 @@ def _parse_no_side_gift(note):
             pn = re.match(r"^([\u4e00-\u9fa5]{2,})$", part)
             if pn:
                 items.append({"name": pn.group(1), "qty": 1, "mode": "add"})
-    return {"excluded_categories": ["vegetable", "drink"], "add_items": items, "hit": True}
+    return {"excluded_categories": cats, "excluded_names": excluded_names, "add_items": items, "hit": True}
 
 
 def _parse_dish_swaps(note):

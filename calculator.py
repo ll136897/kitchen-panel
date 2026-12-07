@@ -509,6 +509,8 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
     from parser import _parse_no_side_gift as _png
     _nsg = _png(note_now) if note_now and note_now != "无" else None
     _excluded_cats = set(_nsg["excluded_categories"]) if _nsg and _nsg.get("hit") else set()
+    # ⭐ 2026-12-08「不要禽类」：按菜名排除鸡肉整类（DB category=meat 未细分，不能按 category 排除）
+    _excluded_names = set(_nsg["excluded_names"]) if _nsg and _nsg.get("excluded_names") else set()
 
     ing_demand = {}
     for pk in pkgs:
@@ -517,7 +519,7 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
             with get_db() as conn:
                 cur = conn.cursor()
                 cur.execute("""
-                    SELECT pi.per_package, pi.portion_count, pi.cost_only, i.id, i.category
+                    SELECT pi.per_package, pi.portion_count, pi.cost_only, i.id, i.category, i.name
                     FROM package_ingredients pi
                     JOIN ingredients i ON pi.ingredient_id = i.id
                     WHERE pi.package_id = ?
@@ -533,6 +535,9 @@ def calc_order_ingredient_net(order_id, _order=None, _pkgs=None):
         # ⭐ 不要配菜赠品：跳过 vegetable(时令配菜) + drink(赠品水果饮料) 类
         if _excluded_cats:
             _rows = [r for r in _rows if r["category"] not in _excluded_cats]
+        # ⭐ 2026-12-08 不要禽类：按菜名排除鸡肉整类（6道），DB category 是 meat 不能按类目排
+        if _excluded_names:
+            _rows = [r for r in _rows if r["name"] not in _excluded_names]
         for r in _rows:
             amount = r["per_package"] * pk["quantity"]
             pc = r["portion_count"] or 1
@@ -1115,6 +1120,8 @@ def preview_parse(raw_text):
     # ⭐ 2026-12-04（517单）：不要配菜赠品→排除蔬菜/水果饮料类 + 换入食材（与真相源同步）
     _nsg = parsed.get("no_side_gift")
     _excluded_cats = set(_nsg["excluded_categories"]) if _nsg and _nsg.get("hit") else set()
+    # ⭐ 2026-12-08「不要禽类」：按菜名排除鸡肉整类（与真相源同步）
+    _excluded_names = set(_nsg["excluded_names"]) if _nsg and _nsg.get("excluded_names") else set()
 
     preview_ing = {}
     preview_tool = {}
@@ -1143,6 +1150,8 @@ def preview_parse(raw_text):
             for r in cur.fetchall():
                 if _excluded_cats and r["category"] in _excluded_cats:
                     continue   # 不要配菜赠品：跳过蔬菜/水果饮料类
+                if _excluded_names and r["name"] in _excluded_names:
+                    continue   # 不要禽类：跳过鸡肉整类（麻辣鸡尖/郡肝/鸡腿肉/掌中宝/鸡脚筋/鸡翅根）
                 amount = r["per_package"] * pk["quantity"]
                 pc = r["portion_count"] or 1
                 if r["id"] not in preview_ing:
@@ -1383,6 +1392,11 @@ def preview_parse(raw_text):
     parsed["preview_ingredients"] = ing_by_cat  # dict: {category: [items]}
     parsed["preview_packaging"] = packaging_list
     parsed["preview_tableware"] = utensil_list
+    # ⭐ 2026-12-08（气罐1.5个）：工具份数显示向上取整（1.5→2），备货按整数拿才不缺。
+    #    只改预览/展示用的 need；真相源 calc_order_ingredient_net 的 total 仍保留1.5（成本按1.5罐算）。
+    for _tl in tool_list:
+        if _tl.get("need") is not None:
+            _tl["need"] = math.ceil(_tl["need"])
     parsed["preview_tools"] = sort_tools(tool_list, "need")
 
     # 备注额外加菜已在上方合并进 preview_ing（set 覆盖 / add 增量）

@@ -1715,9 +1715,13 @@ function itemRow(it, type, checkedMap){
   //    名字 / 份数(=需求数 it.total，与其他产品同口径·按实际安排) / 单位 / 库存(it.stock) /
   //    剩余(=库存-需求，余N 绿 / 差N 红)。需备量列取消。
   const stockVal = (it.stock != null) ? round(it.stock) : '—';
-  const totPkg = isOut ? 0 : (isTool ? round(it.total) : ((isSimple) ? '—' : round(it.total_portions||it.total_packages||0)));
+  // ⭐ 2026-12-08（唐女士525「气罐1.5个」）：工具份数【向上取整】显示——备注写1.5是备货时拿一瓶半，
+  //    但备餐表显示不了半瓶、按1.5拿会缺 → 显示2瓶（Math.ceil）。真相源 total 仍保留1.5（成本按1.5罐算），
+  //    只在这里显示取整。食材克数/份数不走这条分支，不受影响。
+  const toolQty = v => Math.ceil(Number(v) || 0);   // 工具份数向上取整（1.5→2）
+  const totPkg = isOut ? 0 : (isTool ? toolQty(it.total) : ((isSimple) ? '—' : round(it.total_portions||it.total_packages||0)));
   const perSize = isOut ? 0 : (isSimple ? '' : round(it.portion_size||0));
-  const total = isOut ? 0 : round(it.total);
+  const total = isOut ? 0 : (isTool ? toolQty(it.total) : round(it.total));
   const totalStr = total + unit;
   // 工具行：库存列 + 剩余列（剩余=库存-需求，可为负）；其它行沿用旧文案
   const remain = (!isOut && it.stock != null) ? round(it.stock - it.total) : null;
