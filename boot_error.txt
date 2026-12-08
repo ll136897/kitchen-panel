@@ -1,1 +1,24 @@
-worker(pid=64) 启动成功，app import OK
+[2026-12-08T02:52:10.362907 UTC] request /api/finance/profit-overview
+Traceback (most recent call last):
+  File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 880, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "/opt/render/project/src/.venv/lib/python3.14/site-packages/flask/app.py", line 865, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/render/project/src/app.py", line 5044, in finance_profit_overview
+    ov = period_overview(g.db, request.args.get("date_from"), request.args.get("date_to"),
+                         extra_clause=_clause, extra_params=_params,
+                         include_depreciation=_dep_bool)
+  File "/opt/render/project/src/profit.py", line 951, in period_overview
+    p = order_profit(db, r["id"], cfg, bulk=bulk)
+  File "/opt/render/project/src/profit.py", line 667, in order_profit
+    auto = _auto_items(db, oid, cfg, setup=setup, o=o, pkgs=_pkgs, dishes=_dishes, bulk=bulk)
+  File "/opt/render/project/src/profit.py", line 628, in _auto_items
+    "food": {"amount": _food_cost(db, oid, o=o, pkgs=pkgs, dishes=dishes)},
+                       ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/render/project/src/profit.py", line 492, in _food_cost
+    net = calc_order_ingredient_net(oid, _order=o, _pkgs=pkgs)
+  File "/opt/render/project/src/calculator.py", line 540, in calc_order_ingredient_net
+    _rows = [r for r in _rows if r["name"] not in _excluded_names]
+                                 ~^^^^^^^^
+KeyError: 'name'
