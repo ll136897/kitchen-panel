@@ -1496,12 +1496,20 @@ function renderBoard(allOrders){
     if(ob) m+=(totalPeople>0?'<span class="bsum-sep">·</span>':'')+ob;
     // ⭐ 团队开关（归属徽标右边）：红底=团队1 / 莫兰迪蓝灰=团队2，.obd 同款结构尺寸。
     //    交互与归属筛选完全同款·单选：点徽标=只看该团队并高亮(.on)，再点还原；点另一个直接切换
-    m += `<span class="obd team-toggle t1${boardTeamSel===1?' on':''}" role="button" tabindex="0"` +
-         ` title="只看团队1（再点一次看全部）" onclick="toggleBoardTeam(1,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}"><i class="obd-dot"></i>团队1</span>` +
-         `<span class="obd team-toggle t2${boardTeamSel===2?' on':''}" role="button" tabindex="0"` +
-         ` title="只看团队2（再点一次看全部）" onclick="toggleBoardTeam(2,event)"` +
-         ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>团队2</span>`;
+    // ⭐ 2026-12-16 用户定：和归属人一样——那天只有某团队的单，就只显示那个团队的筛选项，
+    //    没单的团队不显示（原来写死两个都显，误导以为有团队2的单）。按 delivery_team 实际单数判断。
+    const teamCounts = {1:0, 2:0};
+    (orders||[]).forEach(o=>{ const k=boardTeamKey(o); if(k===1||k===2) teamCounts[k]++; });
+    if(teamCounts[1]>0){
+      m += `<span class="obd team-toggle t1${boardTeamSel===1?' on':''}" role="button" tabindex="0"` +
+           ` title="只看团队1（再点一次看全部）" onclick="toggleBoardTeam(1,event)"` +
+           ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(1,event)}"><i class="obd-dot"></i>团队1</span>`;
+    }
+    if(teamCounts[2]>0){
+      m += `<span class="obd team-toggle t2${boardTeamSel===2?' on':''}" role="button" tabindex="0"` +
+           ` title="只看团队2（再点一次看全部）" onclick="toggleBoardTeam(2,event)"` +
+           ` onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBoardTeam(2,event)}"><i class="obd-dot"></i>团队2</span>`;
+    }
     metaEl.innerHTML=m;
     // ⭐ 标题自适应（2026-11-29 用户定）：「简略表」放得下就全显，放不下逐级缩短 略表→略→隐藏，
     //    判断方式=标题宽+抬头宽+间距 是否 ≤ 第一排可用宽，绝不让它把抬头挤成三排
@@ -2097,7 +2105,8 @@ function rawPurge(){
   if(!_rawDelArmed){
     _rawDelArmed = true;
     if(btn){ btn.classList.add('arm'); btn.textContent = '⚠️再点确认'; }
-    if(typeof showToast==='function') showToast(`第2次点「再点确认」才真删 #${o.id} ${o.contact_name||''}，4秒内有效`);
+    // ⭐ 2026-12-16：不再弹 toast——它浮在底部(z200,bottom20px)会盖住删除键、挡住第二次点击。
+    //   靠按钮自己变红+文字就够了，不增版面也不遮挡。
     if(_rawDelTimer) clearTimeout(_rawDelTimer);
     _rawDelTimer = setTimeout(resetRawDel, 4000);
     return;
