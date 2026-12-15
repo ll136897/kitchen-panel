@@ -393,10 +393,15 @@
   .ka-chip.on .ka-dot{background:#27ae60;animation:kapulse 2s ease-in-out infinite}
   .ka-chip.err{background:#fdecea;border-color:#e8a9a3;color:#b3261e}
   .ka-chip.err .ka-dot{background:#c0392b;animation:none}
+  /* ⭐ 2026-12-15：黄灯=系统醒着但数据安全没保证（备份没成功/有改动没存）。
+     绿灯必须是「心跳通 AND 备份正常」，不能只看 ping——假绿灯比没灯更害人。 */
+  .ka-chip.warn{background:#fff4e5;border-color:#f0c98a;color:#8a4b00}
+  .ka-chip.warn .ka-dot{background:#e67e22;animation:none}
   @keyframes kapulse{0%,100%{box-shadow:0 0 0 0 rgba(39,174,96,.5)}50%{box-shadow:0 0 0 4px rgba(39,174,96,0)}}
   .ka-stat{font-size:11px;color:var(--muted);line-height:1.3;flex:0 1 auto;min-width:0}
   .ka-stat.on{color:#1b7a43;font-weight:600}
   .ka-stat.err{color:#b3261e;font-weight:600}
+  .ka-stat.warn{color:#8a4b00;font-weight:600}
   /* 系统正在启动：一行、小字，别占屏幕 */
   .wake-banner{display:none;align-items:center;gap:6px;flex-wrap:nowrap;
     background:#fff4e5;border:1px solid #f0c98a;color:#8a4b00;border-radius:9px;
@@ -940,9 +945,21 @@ function kaNum(mins){
 }
 function kaErr(){
   const b = document.getElementById('kaBtn');
-  if(b) b.classList.add('err');
+  if(b){ b.classList.remove('on'); b.classList.add('err'); }
   const n = document.getElementById('kaNum');
   if(n) n.textContent = '!';
+}
+// ⭐ 2026-12-15：黄灯=心跳通但数据没安全落盘。分两种：从没备份成功(token失效) / 有改动待存。
+function kaWarn(msg){
+  const b = document.getElementById('kaBtn');
+  if(b){ b.classList.remove('on','err'); b.classList.add('warn'); }
+  const n = document.getElementById('kaNum');
+  if(n) n.textContent = '!';
+  kaStatus('warn', msg, true);
+}
+// 读线上备份状态，判断"数据到底存没存住"——绿灯必须看这个，不能只看 ping 通不通。
+function kaBackupState(){
+  return fetch('/api/version', {cache:'no-store'}).then(r=>r.ok ? r.json() : null).catch(()=>null);
 }
 async function kaWakeLock(){
   try{
@@ -959,15 +976,38 @@ function kaPing(){
 }
 function kaBeat(){
   if(!kaInServiceWindow()){
+    // ⭐ 凌晨不保活：绿灯必须灭掉（否则"绿着却不保活"=假绿灯骗人）
+    const b = document.getElementById('kaBtn');
+    if(b) b.classList.remove('on','warn','err');
+    const n = document.getElementById('kaNum');
+    if(n) n.textContent = '休';
     kaStatus('', '凌晨休息，心跳暂停（省额度）');
     return;
   }
   kaPing().then(ok=>{
     if(!ok){ kaErr(); kaStatus('err', '暂时连不上，自动重试中…', true); return; }
-    const mins = Math.round((Date.now() - _kaStart) / 60000);
-    kaNum(mins < 1 ? 0 : mins);
-    kaStatus('on', '在线 · 已保活 ' + (mins < 1 ? '不到 1' : mins) + ' 分钟');
-  });
+    // ⭐ 心跳通了也要查备份：绿灯=心跳通 AND 数据已安全落盘，缺一不可。
+    return kaBackupState().then(v=>{
+      const bk = (v && v.backup) || {};
+      // 配了token但从没成功备份 → token多半失效 → 红灯级警示（数据没进云端）
+      if(bk.configured && bk.last_ok === false && !bk.last_backup){
+        kaErr();
+        kaStatus('err', '⚠️ 备份钥匙失效，改的数据存不进云端！先换token', true);
+        return;
+      }
+      // 有改动还没推上GitHub → 黄灯（稍等自动备份）
+      if(bk.dirty){
+        kaWarn('有改动还没存到云端，稍等自动存档');
+        return;
+      }
+      // 心跳通 + 备份正常 → 才亮绿灯
+      const b = document.getElementById('kaBtn');
+      if(b){ b.classList.remove('warn','err'); b.classList.add('on'); }
+      const mins = Math.round((Date.now() - _kaStart) / 60000);
+      kaNum(mins < 1 ? 0 : mins);
+      kaStatus('on', '在线 · 已保活 ' + (mins < 1 ? '不到 1' : mins) + ' 分钟');
+    });
+  }).catch(()=>{});
   if(!_kaLock) kaWakeLock();   // 切到别的 App 再回来，常亮会失效 → 重新申请
 }
 function startKeepAlive(silent){
@@ -975,10 +1015,11 @@ function startKeepAlive(silent){
   _kaStart = Date.now();
   try{ localStorage.setItem(KA_KEY, '1'); }catch(e){}
   kaSetBtn(true);
+  // ⭐ 状态文字统一交给 kaBeat()（它会查心跳+备份再决定绿/黄/红），
+  //   这里不再无条件写"on"，否则凌晨/备份失效时会闪一下假绿灯。
   kaWakeLock().then(hasLock=>{
-    kaStatus('on', hasLock ? '屏幕常亮中' : '请别锁屏（本浏览器不支持常亮）',
-             !silent && !hasLock);
-    if(!silent && hasLock && typeof showToast === 'function') showToast('✅ 保活已开：屏幕不灭、系统不睡');
+    if(!silent && !hasLock && typeof showToast === 'function')
+      showToast('本浏览器不支持屏幕常亮，请别锁屏');
   });
   kaBeat();
   _kaTimer = setInterval(kaBeat, 5 * 60 * 1000);
