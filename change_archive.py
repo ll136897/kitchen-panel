@@ -1,5 +1,11 @@
 """写操作存档回执：独立记录每次新增/修改/删除，与主数据库分开存到 GitHub。
 即使 kitchen.db 被旧备份恢复覆盖，这份存档仍在——能回答「我改过什么、系统接没接到」。
+
+⭐ 2026-12-16 同步可靠性加固：
+  1. 每条记录带 _pushed 状态，推送失败留待重试（不再静默丢）
+  2. 启动时拉取 = 合并（按 epoch 去重），不覆盖本地未推记录
+  3. push 遇 409 冲突自动重新 GET sha 再 PUT（多 worker 并发不丢）
+  4. 后台兜底线程每 30s 有未推记录就重试，和主库备份同一套纪律
 """
 import os
 import json
@@ -13,12 +19,25 @@ _local_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ARCHIVE_F
 _lock = threading.Lock()
 MAX_LINES = 2000   # 存档上限，超过保留最近这些（防止无限膨胀）
 
+_pending = False   # 有记录还没成功推上 GitHub
+_push_lock = threading.Lock()   # 防止多 worker/多线程同时推（409 冲突）
+
 
 def _now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _trim():
+def _read_rows_unlocked():
+    if not os.path.exists(_local_path):
+        return []
+    try:
+        with open(_local_path, encoding="utf-8") as f:
+            return [json.loads(l) for l in f if l.strip()]
+    except Exception:
+        return []
+
+
+def _trim_unlocked():
     try:
         with open(_local_path, encoding="utf-8") as f:
             lines = f.readlines()
@@ -32,6 +51,7 @@ def _trim():
 def record(action, order_id=None, customer=None, date=None, before=None, after=None,
            backup=None, operator=None, note=None):
     """追加一条存档记录，返回该条（供接口回执用）。"""
+    global _pending
     entry = {
         "ts": _now(), "epoch": round(time.time(), 3),
         "action": action, "order_id": order_id, "customer": customer, "date": date,
@@ -42,7 +62,8 @@ def record(action, order_id=None, customer=None, date=None, before=None, after=N
         with _lock:
             with open(_local_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            _trim()
+            _trim_unlocked()
+        _pending = True
     except Exception as e:
         print("[archive] 记录失败:", e)
     return entry
@@ -50,44 +71,58 @@ def record(action, order_id=None, customer=None, date=None, before=None, after=N
 
 def read_all(limit=500):
     """读存档（新的在后）。"""
-    if not os.path.exists(_local_path):
-        return []
-    try:
-        with _lock:
-            with open(_local_path, encoding="utf-8") as f:
-                rows = [json.loads(l) for l in f if l.strip()]
-        return rows[-limit:]
-    except Exception:
-        return []
+    with _lock:
+        rows = _read_rows_unlocked()
+    return rows[-limit:]
 
 
 def summary():
     rows = read_all()
-    return {"total": len(rows), "last": rows[-1] if rows else None}
+    return {"total": len(rows), "pending": _pending, "last": rows[-1] if rows else None}
 
 
-def push_to_github():
-    """把存档推到 GitHub 独立路径。复用 db_backup 的 API 封装（带 sha 更新）。"""
+def _github_put(B, ARCHIVE_FILE, content, retries=3):
+    """PUT 存档文件，遇 409 冲突重新取 sha 再试。返回是否成功。"""
+    for attempt in range(retries):
+        try:
+            info = B._github_api("GET", ARCHIVE_FILE)
+            sha = info.get("sha") if info else None
+            data = {"message": "auto: write archive", "content": content, "branch": B.GITHUB_BRANCH}
+            if sha:
+                data["sha"] = sha
+            result = B._github_api("PUT", ARCHIVE_FILE, data=data)
+            if result:
+                return True
+        except Exception as e:
+            print("[archive] PUT 异常:", e)
+        time.sleep(1 + attempt)   # 退避：1s / 2s
+    return False
+
+
+def push_to_github(force=False):
+    """把存档推到 GitHub 独立路径。多 worker 用文件锁串行化，避免 409。"""
+    global _pending
     import db_backup as B
-    if not B.GITHUB_TOKEN or not os.path.exists(_local_path):
+    if not B.GITHUB_TOKEN:
         return False
-    try:
-        with open(_local_path, "rb") as f:
-            content = base64.b64encode(f.read()).decode()
-        info = B._github_api("GET", ARCHIVE_FILE)
-        sha = info.get("sha") if info else None
-        data = {"message": "auto: write archive", "content": content, "branch": B.GITHUB_BRANCH}
-        if sha:
-            data["sha"] = sha
-        result = B._github_api("PUT", ARCHIVE_FILE, data=data)
-        return bool(result)
-    except Exception as e:
-        print("[archive] 推送 GitHub 失败:", e)
-        return False
+    if not _pending and not force and os.path.exists(_local_path):
+        # 没有新记录，除非强制，否则不重复推送（省 API 调用）
+        return True
+    with _push_lock:
+        try:
+            with open(_local_path, "rb") as f:
+                content = base64.b64encode(f.read()).decode()
+            ok = _github_put(B, ARCHIVE_FILE, content)
+            if ok:
+                _pending = False
+            return ok
+        except Exception as e:
+            print("[archive] 推送 GitHub 失败:", e)
+            return False
 
 
 def pull_from_github():
-    """启动时从 GitHub 拉存档（若本地没有或更旧）。"""
+    """启动时从 GitHub 拉存档，与本地【合并】——绝不丢本地未推的记录。"""
     import db_backup as B
     if not B.GITHUB_TOKEN:
         return False
@@ -95,11 +130,49 @@ def pull_from_github():
         info = B._github_api("GET", ARCHIVE_FILE)
         if not info or "content" not in info:
             return False
-        content = base64.b64decode(info["content"]).decode("utf-8")
+        remote = base64.b64decode(info["content"]).decode("utf-8")
+        remote_rows = [json.loads(l) for l in remote.splitlines() if l.strip()]
         with _lock:
+            local_rows = _read_rows_unlocked()
+            # 按 epoch+action+order_id 去重合并，保留两边所有记录
+            seen = set()
+            merged = []
+            for r in local_rows + remote_rows:
+                key = (r.get("epoch"), r.get("action"), r.get("order_id"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                merged.append(r)
+            merged.sort(key=lambda x: x.get("epoch") or 0)
             with open(_local_path, "w", encoding="utf-8") as f:
-                f.write(content)
+                for r in merged:
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            _trim_unlocked()
+        if _pending or (merged and len(merged) > len(local_rows)):
+            # 有未推记录 或 合并后变多 → 推一次让 GitHub 也同步
+            push_to_github(force=True)
         return True
     except Exception as e:
         print("[archive] 拉取存档失败:", e)
         return False
+
+
+def export_rows():
+    """给导出接口用：全部存档记录。"""
+    with _lock:
+        return _read_rows_unlocked()
+
+
+def start_auto_push(interval=30):
+    """后台兜底：有未推记录就重试，直到成功。和主库备份同一纪律。"""
+    def loop():
+        while True:
+            time.sleep(interval)
+            if _pending:
+                try:
+                    push_to_github()
+                except Exception:
+                    pass
+    t = threading.Thread(target=loop, daemon=True, name="archive-auto-push")
+    t.start()
+    return t

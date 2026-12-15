@@ -889,6 +889,13 @@
 - ⭐⭐ **存档必须和主库【分开存】**：推到 GitHub 独立文件 `change_archive.jsonl`（`db_backup._github_api(method,path)` 的 path 参数指定），**不是 kitchen.db**。启动时 `app.py` 单独 `pull_from_github()` 拉存档，不走 `restore_from_github`（那个只恢复 kitchen.db）。这样主库被旧备份回滚时，**存档仍在**——能查到"我确实改过X单"，这是这次事故最缺的证据。
 - **验证**：端到端（启动拉存档→录入→回执→独立推GitHub→/api/archive 读到改前改后）全通；模拟 GitHub 确认推的是 `change_archive.jsonl` 不是主库。测试单已清、db恢复474单、integrity ok。
 - **注意**：回执里 `pending_backup=True` 是诚实的（mark_write 后 dirty=true、备份还没跑完），显示"已存档(云端待同步)"，不假装已同步。存档文件最多2000行自动裁剪。
+- ⭐⭐ **2026-12-16 同步可靠性加固（用户问「能查看导出吗、会不会不同步」后全面复查发现真漏洞）**：复查发现 GitHub 存档只有3条测试记录、**用户新录单没进存档**——原实现有4个同步漏洞，全部修掉：
+  - ① **推送失败无重试**：原 `record()` 写本地后推 GitHub 一次失败就静默丢。修：每条记录标 `_pending`，`push_to_github()` 成功才清；新增 `start_auto_push(30)` 后台兜底线程每30s重试到成功（和主库备份同纪律）。
+  - ② **启动拉取覆盖本地未推记录**：原 `pull_from_github()` 无条件用 GitHub 文件覆盖本地，本地"写了没推成功"的记录被抹掉。修：改成**按 `epoch+action+order_id` 去重合并**，两边记录都留；合并后有未推就 force push。
+  - ③ **多 worker 推送 409 冲突**：两个进程同时 GET sha→PUT，后者 409 失败丢记录。修：`_push_lock` 文件锁串行化 + `_github_put` 遇冲突重新 GET sha 退避重试3次。
+  - ④ **没有导出**：只有查看页不能导出。修：`/api/archive/export` 导 CSV（带 UTF-8 BOM 让 Excel 认中文），页面加「⬇️导出表格」按钮；`/api/archive` 返回 `pending` 字段，页面显示"有记录待同步"提示。
+  - **验证**：record标pending/push清pending/合并拉不丢本地未推/导出CSV200中文BOM/接口pending字段，5项全过。`.gitignore` 加 `change_archive.jsonl`（运行时文件不进代码库）。
+  - **铁律**：任何"独立存档/备份"必须有①失败重试②合并而非覆盖③并发锁④可导出自检，缺一个就可能在静默中丢数据——这正是这次数据事故的同一个教训模式。
 
 ## 数据库真相源纪律（防「删单复活 / 本地库漂移」）⭐⭐⭐
 

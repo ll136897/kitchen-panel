@@ -35,6 +35,7 @@
   <div class="ar-head">
     <h2>🗂 写操作存档</h2>
     <button class="ar-btn primary" onclick="pushArchive()">☁️ 立即存到云端</button>
+    <button class="ar-btn" onclick="location.href='/api/archive/export'">⬇️ 导出表格</button>
     <button class="ar-btn" onclick="loadArchive()">🔄 刷新</button>
   </div>
   <div class="ar-note">
@@ -62,6 +63,7 @@ function loadArchive(){
     var box=document.getElementById('arList');
     if(!d.ok||!d.items||!d.items.length){box.innerHTML='<div class="ar-empty">还没有存档记录。新增或修改一单后，这里会出现记录。</div>';return;}
     var h='';
+    if(d.pending) h+='<div class="ar-note" style="background:#fff3cd;border-color:#f0c98a;color:#8a4b00">⏳ 有记录还没存到云端，系统正在自动重试（也可点「立即存到云端」）。</div>';
     d.items.forEach(function(it){
       var act=(it.action||'write');
       var badge=(it.backup&&it.backup.last_ok===false)

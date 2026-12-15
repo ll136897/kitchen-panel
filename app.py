@@ -555,6 +555,14 @@ try:
 except Exception as _e:
     print(f"[init] auto_backup skipped: {_e}")
 
+# ⭐ 2026-12-16：存档独立兜底线程——写操作存档若首次推送失败，每30s重试直到成功，
+#    不再"记录只在本地、重启就没"（和主库备份同一纪律）
+try:
+    import change_archive as _CA2
+    _CA2.start_auto_push(30)
+except Exception as _e:
+    print(f"[init] archive auto_push skipped: {_e}")
+
 # 启动云端自保活：营业时段定时请求自己的 /api/ping，让 Render 免费实例不进入休眠。
 # 为什么不只靠 GitHub Actions 的定时任务：GitHub 官方明确 schedule 事件在高峰期
 # 可能延迟、**最坏情况根本不运行**（实测提交后近 2 小时一次都没跑）。
@@ -1279,9 +1287,39 @@ def api_archive():
     try:
         import change_archive as CA
         rows = CA.read_all(limit=500)
-        return jsonify({"ok": True, "total": len(rows), "items": list(reversed(rows))})
+        return jsonify({"ok": True, "total": len(rows), "pending": CA.summary().get("pending"),
+                        "items": list(reversed(rows))})
     except Exception as e:
         return jsonify({"ok": False, "msg": str(e)}), 500
+
+
+@app.route("/api/archive/export")
+def api_archive_export():
+    """导出全部存档为 CSV（给 Excel 打开）。字段：时间/动作/单号/客户/日期/操作人/改前/改后/备份状态。"""
+    import csv, io as _io
+    import change_archive as CA
+    rows = CA.export_rows()
+    buf = _io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["时间", "动作", "单号", "客户", "预约日期", "操作人", "改前", "改后", "备份状态", "备注"])
+    _fields = ["booking_date", "amount", "contact_name", "note"]
+    def _fmt(d):
+        if not d:
+            return ""
+        if isinstance(d, dict):
+            return " | ".join("%s:%s" % (k, d.get(k, "")) for k in _fields if k in d)
+        return str(d)
+    for r in rows:
+        bk = r.get("backup") or {}
+        bks = "成功" if bk.get("last_ok") else ("待备份" if bk.get("dirty") else "未知")
+        w.writerow([r.get("ts", ""), r.get("action", ""), r.get("order_id", ""),
+                    r.get("customer", ""), r.get("date", ""), r.get("operator", ""),
+                    _fmt(r.get("before")), _fmt(r.get("after")), bks, r.get("note", "")])
+    out = buf.getvalue()
+    # BOM 让 Excel 正确识别中文
+    resp = app.response_class("\ufeff" + out, mimetype="text/csv; charset=utf-8")
+    resp.headers["Content-Disposition"] = "attachment; filename=archive_%s.csv" % _dt.now().strftime("%Y%m%d")
+    return resp
 
 
 @app.route("/api/archive/push", methods=["POST"])
