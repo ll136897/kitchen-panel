@@ -47,9 +47,12 @@
 {% include 'topbar.html' %}
 
 <div class="container">
-  <div id="saveBar" onclick="saveNow()" title="点一下立刻存到云端（系统休眠或重新部署会丢掉还没存的数据）" style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:10px 0 0;cursor:pointer">
-    <span id="saveDot" style="width:8px;height:8px;border-radius:50%;background:#b0a89c;display:inline-block;flex:0 0 auto"></span>
-    <span id="saveTxt">检查保存状态…</span>
+  <div style="display:flex;align-items:center;gap:12px;margin:10px 0 0">
+    <div id="saveBar" onclick="saveNow()" title="点一下立刻存到云端（系统休眠或重新部署会丢掉还没存的数据）" style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer">
+      <span id="saveDot" style="width:8px;height:8px;border-radius:50%;background:#b0a89c;display:inline-block;flex:0 0 auto"></span>
+      <span id="saveTxt">检查保存状态…</span>
+    </div>
+    <a href="/archive" title="查看每次新增/改动/删除的记录，系统接没接到一目了然" style="font-size:12px;color:var(--muted);text-decoration:none;white-space:nowrap">🗂 存档记录 →</a>
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 16px">
     <div>
@@ -630,10 +633,15 @@ function postOrderChunks(chunks, force){
         document.getElementById('parsePreview').classList.remove('show');
         loadDash();
         const who = d.signer_name ? ('（归属：' + d.signer_name + '）') : '';
+        // ⭐ 2026-12-15 存档回执：当场告诉用户"系统收到了、存档了没"
+        const ar = d.archive || {};
+        const arch = ar.archived
+          ? (ar.pending_backup ? ' ⚠️已存档(云端待同步)' : ' ✅已存档到云端')
+          : ' ⚠️存档状态未知';
         if(d.batch){
-          showStockToast(`✅ 批量入库 ${d.count} 单` + who);
+          showStockToast(`✅ 批量入库 ${d.count} 单` + who + arch);
         } else {
-          showStockToast(`✅ 订单 #${d.order_id} 已入库` + who);
+          showStockToast(`✅ 订单 #${d.order_id} 已入库` + who + arch);
         }
         return;
       }

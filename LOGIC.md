@@ -880,6 +880,14 @@
 
 ---
 
+## 写操作存档回执（2026-12-15 用户要「能确认改动系统接到了」）⭐⭐
+
+- **用户痛点**：数据改完隔天消失，界面只说"已入库"不告诉用户到底存没存住，事后无从查证"我凌晨到底改过什么"。
+- **方案**：`change_archive.py` + `templates/archive.html` + `/api/archive`。**每次写订单（新增/改/删/恢复）由 `after_request` 统一拦截**（不逐个接口挂，避免漏），记一行：时间、单号、客户、动作、**改前值**（`before_request` 抓）、改后值、操作人、当时备份状态。录入接口返回 `archive` 回执，前端 toast 当场显示"✅已存档到云端 / ⚠️已存档(云端待同步)"。录入页有「🗂 存档记录」入口（与保存状态条同一行，不增版面）。
+- ⭐⭐ **存档必须和主库【分开存】**：推到 GitHub 独立文件 `change_archive.jsonl`（`db_backup._github_api(method,path)` 的 path 参数指定），**不是 kitchen.db**。启动时 `app.py` 单独 `pull_from_github()` 拉存档，不走 `restore_from_github`（那个只恢复 kitchen.db）。这样主库被旧备份回滚时，**存档仍在**——能查到"我确实改过X单"，这是这次事故最缺的证据。
+- **验证**：端到端（启动拉存档→录入→回执→独立推GitHub→/api/archive 读到改前改后）全通；模拟 GitHub 确认推的是 `change_archive.jsonl` 不是主库。测试单已清、db恢复474单、integrity ok。
+- **注意**：回执里 `pending_backup=True` 是诚实的（mark_write 后 dirty=true、备份还没跑完），显示"已存档(云端待同步)"，不假装已同步。存档文件最多2000行自动裁剪。
+
 ## 数据库真相源纪律（防「删单复活 / 本地库漂移」）⭐⭐⭐
 
 - **唯一真源 = 线上 Render 运行库**（`kitchen.db` 在 Render 实例里实时读写）。本地磁盘的 `kitchen.db` 只是**镜像**，会漂移，**禁止当作真相**，也禁止据此向用户汇报订单数量/状态。

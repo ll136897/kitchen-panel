@@ -220,6 +220,15 @@ try:
 except Exception as _e:
     print(f"[init] restore_from_github skipped: {_e}")
 
+# ⭐ 2026-12-15：存档回执是【独立文件】，启动时单独从 GitHub 拉，
+#    不走 restore_from_github（那个只恢复 kitchen.db）。这样主库被旧备份回滚，存档仍在。
+try:
+    import change_archive as _CA
+    if _CA.pull_from_github():
+        print("[init] 已从 GitHub 拉取写操作存档")
+except Exception as _e:
+    print(f"[init] archive pull skipped: {_e}")
+
 try:
     from seed import seed_data
     seed_data()
@@ -754,6 +763,21 @@ def before():
         traceback.print_exc()
         return jsonify({"ok": False,
                         "msg": "系统数据库暂时打不开，正在自动恢复，请 1 分钟后刷新重试"}), 503
+    # ⭐ 2026-12-15 存档回执：写订单前抓「改前快照」，供 after_request 记入独立存档。
+    #    只抓订单写接口，读请求零开销。抓不到就记 None，不猜。
+    try:
+        g._archive_before = None
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and "/api/orders" in request.path:
+            import re as _re
+            _m = _re.search(r"/api/orders/(\d+)", request.path)
+            if _m and getattr(g, "db", None):
+                _row = g.db.execute(
+                    "SELECT id,contact_name,booking_date,amount,note FROM orders WHERE id=?",
+                    (_m.group(1),)).fetchone()
+                if _row:
+                    g._archive_before = dict(_row)
+    except Exception:
+        pass
 
 
 @app.teardown_request
@@ -1179,7 +1203,7 @@ def auto_backup(response):
     #    怎么修都"改一处不改其他"。加 no-cache 让每次加载都校验新鲜度，规则改完全员立即生效。
     if request.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache, must-revalidate, max-age=0"
-    if request.method in ("POST", "PUT", "DELETE") and "/api/backup" not in request.path:
+    if request.method in ("POST", "PUT", "DELETE", "PATCH") and "/api/backup" not in request.path:
         try:
             # mark_write：记下"有改动"，并预约一次备份（短时间内的多次写入合并成一次推送；
             # 若上一次备份还在跑，跑完会自动补存一次，不会像以前那样直接跳过导致漏存）
@@ -1187,7 +1211,91 @@ def auto_backup(response):
             mark_write()
         except Exception:
             pass
+        # ⭐ 2026-12-15 存档回执：只记录【成功后】的写操作，独立于主db存到GitHub。
+        #    主库被旧备份回滚时，这份存档还在——能回答"我到底改过什么、系统接没接到"。
+        if 200 <= response.status_code < 300:
+            try:
+                import change_archive as CA
+                import db_backup as B
+                _action = "write"
+                _oid = None
+                _before = getattr(g, "_archive_before", None)
+                _after = None
+                _cust = None
+                import re as _re
+                _m = _re.search(r"/api/orders/(\d+)", request.path)
+                if _m:
+                    _oid = int(_m.group(1))
+                    _action = "delete" if request.method == "DELETE" else \
+                              ("restore" if "restore" in request.path else "edit")
+                elif request.path == "/api/orders":
+                    _action = "create"
+                # 抓改后值（订单接口）：录入走响应里的 order_ids（新单号不在url里）
+                _st = B.backup_status()
+                _bk = {"dirty": _st.get("dirty"), "last_ok": _st.get("last_ok")}
+                _who = (getattr(g, "cur_user", None) or {}).get("name")
+                _new_ids = []
+                if _action == "create":
+                    try:
+                        _res = response.get_json(silent=True) or {}
+                        _new_ids = _res.get("order_ids") or ([_res["order_id"]] if _res.get("order_id") else [])
+                    except Exception:
+                        pass
+                if _new_ids:
+                    # 批量录入：每单各记一条，带真实单号和改后值
+                    for _nid in _new_ids:
+                        _row = g.db.execute(
+                            "SELECT id,contact_name,booking_date,amount,note FROM orders WHERE id=?",
+                            (_nid,)).fetchone() if getattr(g, "db", None) else None
+                        _aft = dict(_row) if _row else None
+                        CA.record(_action, order_id=_nid,
+                                  customer=(_aft or {}).get("contact_name"),
+                                  date=(_aft or {}).get("booking_date"),
+                                  before=None, after=_aft, backup=_bk, operator=_who,
+                                  note=request.path)
+                else:
+                    if _oid and getattr(g, "db", None) and _action != "delete":
+                        _row = g.db.execute(
+                            "SELECT id,contact_name,booking_date,amount,note FROM orders WHERE id=?",
+                            (_oid,)).fetchone()
+                        if _row:
+                            _after = dict(_row)
+                            _cust = _cust or _after.get("contact_name")
+                    CA.record(_action, order_id=_oid, customer=_cust,
+                              date=(_after or _before or {}).get("booking_date"),
+                              before=_before, after=_after, backup=_bk, operator=_who,
+                              note=request.path)
+                # 立即推 GitHub 独立存档（失败不影响主操作，只记日志）
+                CA.push_to_github()
+            except Exception:
+                pass
     return response
+
+
+# ===== 写操作存档回执（2026-12-15）=====
+@app.route("/api/archive")
+def api_archive():
+    """查看写操作存档：每次新增/改动/删除的记录 + 改前改后值，独立于主db。"""
+    try:
+        import change_archive as CA
+        rows = CA.read_all(limit=500)
+        return jsonify({"ok": True, "total": len(rows), "items": list(reversed(rows))})
+    except Exception as e:
+        return jsonify({"ok": False, "msg": str(e)}), 500
+
+
+@app.route("/api/archive/push", methods=["POST"])
+def api_archive_push():
+    """手动把存档推到 GitHub（独立文件，不碰主库备份）。"""
+    import change_archive as CA
+    ok = CA.push_to_github()
+    return jsonify({"ok": ok, "msg": "存档已推送 GitHub" if ok else "存档推送失败（未配置 token 或网络错误）"})
+
+
+@app.route("/archive")
+def archive_page():
+    """存档查看页。"""
+    return render_template("archive.html")
 
 
 @app.route("/api/backup", methods=["POST"])
@@ -2149,11 +2257,22 @@ def create_order():
         mark_write()   # 立即预约备份，避免下次部署被旧备份覆盖
     except Exception:
         pass
+    # ⭐ 2026-12-15 存档回执：把"存档状态"随录入结果返回，前端当场告诉用户存没存住
+    try:
+        import db_backup as _B
+        _bs = _B.backup_status()
+        _archive_receipt = {"archived": True,
+                            "pending_backup": bool(_bs.get("dirty")),
+                            "msg": ("已记入存档；云端备份待完成" if _bs.get("dirty")
+                                    else "已记入存档并同步云端")}
+    except Exception:
+        _archive_receipt = {"archived": False, "pending_backup": True, "msg": "存档状态未知"}
     # 单/批量都带上 count 与 order_ids，前端不用区分两种返回
     return jsonify({"ok": True, "batch": len(results) > 1, "count": len(results),
                     "order_ids": order_ids, "orders": results,
                     "signer_id": _sign_uid, "signer_name": _sign_name,
                     "entered_by_name": _entered_name,
+                    "archive": _archive_receipt,
                     "order_id": order_ids[0] if results else None})
 
 

@@ -26,10 +26,12 @@ _pending_lock = threading.Lock()
 
 
 def _github_api(method, path, data=None):
-    """调用 GitHub API"""
+    """调用 GitHub API。path 为空=主库 kitchen.db；传具体文件=该文件（存档等独立文件）。
+    ⭐ 2026-12-15：存档要和主库分开推，避免主库恢复时把存档一起冲掉。"""
     if not GITHUB_TOKEN:
         return None
-    url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{DB_FILE_PATH}"
+    _file = path if path else DB_FILE_PATH
+    url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{_file}"
     headers = {
         "Authorization": f"token {GITHUB_TOKEN}",
         "Accept": "application/vnd.github.v3+json",

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>存档回执 · 刘和牛备餐系统</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .wrap{max-width:860px;margin:0 auto;padding:12px}
+  .ar-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 14px}
+  .ar-head h2{margin:0;font-size:18px;flex:1}
+  .ar-btn{padding:7px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;cursor:pointer;font-size:13px}
+  .ar-btn.primary{background:#27ae60;color:#fff;border-color:#27ae60}
+  .ar-note{background:#eef7f0;border:1px solid #cde6d5;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.7;margin-bottom:14px;color:#1b5e3a}
+  .ar-item{background:#fff;border:1px solid var(--border-l);border-radius:10px;padding:10px 12px;margin:8px 0}
+  .ar-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+  .ar-act{font-weight:700;padding:1px 7px;border-radius:6px;font-size:11px}
+  .ar-act.create{background:#e6f4ea;color:#1b7a43}
+  .ar-act.edit{background:#e8f0fe;color:#1a5fb4}
+  .ar-act.delete,.ar-act.purge{background:#fdecea;color:#c0392b}
+  .ar-act.restore{background:#fef7e6;color:#a86b00}
+  .ar-time{color:var(--muted);font-size:12px}
+  .ar-name{font-weight:700}
+  .ar-diff{font-size:12px;color:#555;margin-top:6px;line-height:1.6;word-break:break-all}
+  .ar-diff .chg{color:#c0392b}
+  .ar-badge{font-size:11px;padding:1px 6px;border-radius:6px}
+  .ar-badge.ok{background:#e6f4ea;color:#1b7a43}
+  .ar-badge.warn{background:#fff3cd;color:#a86b00}
+  .ar-empty{text-align:center;color:var(--muted);padding:40px 10px}
+</style>
+</head>
+<body>
+{% include 'topbar.html' %}
+<div class="wrap">
+  <div class="ar-head">
+    <h2>🗂 写操作存档</h2>
+    <button class="ar-btn primary" onclick="pushArchive()">☁️ 立即存到云端</button>
+    <button class="ar-btn" onclick="loadArchive()">🔄 刷新</button>
+  </div>
+  <div class="ar-note">
+    每一次新增 / 修改 / 删除订单，都会在这里留下记录（谁、几点、改前改后是什么）。
+    这份记录<strong>单独存到云端，不和订单数据放一起</strong>——就算订单数据被旧备份覆盖，这里的记录也还在，
+    能查到「我到底改过什么、系统接没接到」。
+  </div>
+  <div id="arList"><div class="ar-empty">加载中…</div></div>
+</div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function diffLine(before,after){
+  if(!before||!after) return '';
+  var keys=['booking_date','amount','contact_name','note'];
+  var out=[];
+  keys.forEach(function(k){
+    var a=before[k], b=after[k];
+    if(String(a)===String(b)) return;
+    out.push('<span>'+esc(k)+': </span><span class="chg">'+esc(a)+' → '+esc(b)+'</span>');
+  });
+  return out.length? '<div class="ar-diff">'+out.join('　｜　')+'</div>':'';
+}
+function loadArchive(){
+  fetch('/api/archive').then(r=>r.json()).then(d=>{
+    var box=document.getElementById('arList');
+    if(!d.ok||!d.items||!d.items.length){box.innerHTML='<div class="ar-empty">还没有存档记录。新增或修改一单后，这里会出现记录。</div>';return;}
+    var h='';
+    d.items.forEach(function(it){
+      var act=(it.action||'write');
+      var badge=(it.backup&&it.backup.last_ok===false)
+        ? '<span class="ar-badge warn">⚠️ 备份状态未知</span>'
+        : '<span class="ar-badge ok">已存档</span>';
+      var dsc=(it.before&&it.after)?diffLine(it.before,it.after):'';
+      h+='<div class="ar-item"><div class="ar-top">'
+        +'<span class="ar-act '+esc(act)+'">'+esc(act)+'</span>'
+        +'<span class="ar-name"># '+esc(it.order_id||'—')+' '+esc(it.customer||'')+'</span>'
+        +'<span class="ar-time">'+esc(it.ts)+'</span>'+badge
+        +'</div>'+dsc+'</div>';
+    });
+    box.innerHTML=h;
+  }).catch(()=>{document.getElementById('arList').innerHTML='<div class="ar-empty">加载失败，稍后重试</div>';});
+}
+function pushArchive(){
+  var b=event.target;b.disabled=true;b.textContent='存盘中…';
+  fetch('/api/archive/push',{method:'POST'}).then(r=>r.json()).then(d=>{
+    alert(d.msg);b.disabled=false;b.textContent='☁️ 立即存到云端';
+  }).catch(()=>{alert('推送失败');b.disabled=false;b.textContent='☁️ 立即存到云端';});
+}
+loadArchive();
+</script>
+</body>
+</html>
