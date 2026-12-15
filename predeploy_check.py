@@ -194,8 +194,23 @@ def check_data_safety():
     live = (d.get("db") or {}).get("orders")
     bk = d.get("backup") or {}
     dirty = bk.get("dirty")
+    last_ok = bk.get("last_ok")
+    last_backup = bk.get("last_backup")
+    configured = bk.get("configured")
     if live is None:
         warn("线上db状态", "版本接口没返回 db.orders（旧版？部署后才有此字段）——无法自动核对")
+        return
+
+    # ⭐ 2026-12-15 血的教训加的闸门：备份 token 失效会让备份静默失败（last_ok=false、
+    #    last_backup=0），数据一直没进 GitHub，直到重启/部署才爆发丢单。token 失效和
+    #    「网络差」长得一样（push 超时/reset），人排查半天还容易误改 remote。这里机器直接验：
+    #    有配置 token 但从没成功备份过 → 几乎必然是 token 失效，部署前硬性拦下。
+    if configured and last_ok is False and (not last_backup):
+        bad("备份钥匙(GitHub token)失效",
+            "线上配了 token 但从没成功备份过（last_ok=False/last_backup=0）——"
+            "多半是 token 过期（curl -H 'Authorization: token <TOKEN>' https://api.github.com/repos/ll136897/kitchen-panel "
+            "返回 401 Bad credentials 即坐实）。这种状态下部署=拿旧库覆盖线上、且备份永远推不上去。"
+            "先换 token（GitHub Settings→Developer settings→Personal access tokens，勾 repo）并更新本地 remote 与 Render 环境变量 GITHUB_TOKEN，再部署。")
         return
 
     # 线上有未备份改动 或 明确标脏 → 拦截
