@@ -45,8 +45,9 @@
   /* 原单：录入原文 + 原文解析值vs当前值（复用 calc_raw_changes 口径） */
   .ar-orig{margin-top:9px;padding:8px 10px;background:#faf8f3;border:1px solid #e8e0d2;border-radius:8px}
   .ar-orig-h{font-size:12px;font-weight:700;color:#8a6d3b;margin-bottom:5px}
-  .ar-orig-raw{font-size:11.5px;color:#6b5d4a;line-height:1.6;white-space:pre-wrap;word-break:break-all;
-    max-height:76px;overflow:auto;background:#fff;border-radius:6px;padding:6px 8px}
+  /* ⭐ 2026-12-16：原单原文一屏完整展示，不要内部滚动条（用户明确要求） */
+  .ar-orig-raw{font-size:11.5px;color:#6b5d4a;line-height:1.6;white-space:pre-wrap;word-break:break-word;
+    background:#fff;border-radius:6px;padding:6px 8px}
   .ar-orig-chg{margin-top:6px}
   .ar-orig-chg .ar-chg-lbl{color:#8a6d3b}
   @media(max-width:420px){
