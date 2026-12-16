@@ -141,11 +141,11 @@
         <button class="btn primary" onclick="window.print()">🖨 打印/截图</button>
       </div>
     </div>
-    <!-- 团队筛选：两个团队并排，带各自色圆点图标；点另一个团队切换过去 -->
+    <!-- 团队筛选：toggle（点一下只看该团队、再点取消看全部），同归属/简略表团队筛选规则 -->
     <div class="filter-bar" id="teamFilterBar">
       <span class="lbl">团队筛选</span>
-      <button type="button" class="team-chip t1{{ ' on' if team==1 else '' }}" onclick="setSheetTeamFilter(1)"><span class="tdot"></span>团队1</button>
-      <button type="button" class="team-chip t2{{ ' on' if team==2 else '' }}" onclick="setSheetTeamFilter(2)"><span class="tdot"></span>团队2</button>
+      <button type="button" class="team-chip t1" onclick="setSheetTeamFilter(1)"><span class="tdot"></span>团队1</button>
+      <button type="button" class="team-chip t2" onclick="setSheetTeamFilter(2)"><span class="tdot"></span>团队2</button>
     </div>
     <!-- 归属筛选：点徽标只看这人、再点看全部 -->
     <div class="filter-bar" id="ownerBar"><span class="lbl">归属筛选</span><span id="ownerChips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span></div>
@@ -211,22 +211,18 @@ if(EMBED){
   window.addEventListener('resize',_reportH);
   if(window.MutationObserver){ new MutationObserver(_reportH).observe(document.body,{childList:true,subtree:true}); }
 }
-const RULE = {{ ('应付口径：团队1 = 搭建配送一体（搭建费+配送费，全流程：取餐、搭建、配送、回收）；配送费按距离档计。' if team==1 else '应付口径：团队2 = 装备+搭建费（自带装备并负责搭建回收；按套餐人数分档收费，外加装备另计）。配送由我们另找人，不计入团队2。')|tojson }};
+const RULE = '应付口径：团队1 = 搭建配送一体（搭建费+配送费，全流程）；团队2 = 装备+搭建费（配送另找人不计入）。';
 let selectedDates = [];   // 空=默认当天/回退
 let availDates = [];      // 有单日期 [{date,n}]
 let ownerFilter = '';     // ''=全部；否则=created_by 字符串（'0'=未标注）
-// 团队筛选切换：对账单是单团队页，切团队=换页（保留当前归属预选）
+// ⭐ 2026-12-17：团队筛选=toggle（同归属/简略表：点一下只看该团队、再点取消看全部、点另一个切换）
+let sheetTeamSel = 0;     // 0=全部团队；1/2=只看该团队
 function setSheetTeamFilter(t){
-  const target = String(t||TEAM);
-  if(target === String(TEAM)) return;
-  const ow = ownerFilter ? ('?owner='+encodeURIComponent(ownerFilter)) : '';
-  const url = '/reconcile/'+target+ow;
-  if(EMBED){
-    // ⭐ 内嵌财务页时：通知父页换 iframe src，保持内嵌（不跳成独立页、不冒出顶栏）
-    try{ parent.postMessage({__sheetNav:url},'*'); }catch(e){ location.href=url+ (ow?'&':'?') +'embed=1'; }
-  } else {
-    location.href = url;
-  }
+  sheetTeamSel = (sheetTeamSel === Number(t)) ? 0 : Number(t);   // 点同一个=还原；点另一个=切换
+  document.querySelectorAll('#teamFilterBar .team-chip').forEach(function(b){
+    b.classList.toggle('on', (b.classList.contains('t'+sheetTeamSel)));
+  });
+  renderRows();   // 本地过滤，不重新取数（数据已含全团队）
 }
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
 
@@ -254,7 +250,7 @@ async function jget(url){
 // 有单日期条（一排横滑，最近在最前）
 async function loadDates(){
   // ⭐ 只取该团队有单的日期（口径同 team-sheet 的 delivery_team）
-  const d = await jget('/api/finance/settle-dates?team='+TEAM);
+  const d = await jget('/api/finance/settle-dates');   // ⭐ 全部团队日期（团队 toggle 取消时能看到全部）
   availDates = (d && d.dates) || [];
   // 当前选中的日期若不在新列表里（切团队后该团队那天没单），清掉避免空筛
   if(selectedDates.length){
@@ -280,7 +276,7 @@ function toggleDate(d){
 
 // ⭐ 2026-12-17：归属人【独立】加载（不依赖日期），解决"必须先选日期才能选归属人"
 async function loadOwners(){
-  const d = await jget('/api/finance/team-owners?team='+TEAM);
+  const d = await jget('/api/finance/team-owners?team=0');   // ⭐ 全部团队归属人（toggle 同款）
   window._owners = (d && d.owners) || {};
   // 从别处带入的归属预选（?owner=xxx），仅首次生效
   if(!window._ownerInitDone){
@@ -327,7 +323,7 @@ function onFilterChange(){
 async function loadSheet(){
   // ⭐ 没选日期但选了归属人 → 传全部有单日期，前端再按归属过滤（否则后端只回退当天，看不到该人历史单）
   const useDates = selectedDates.length ? selectedDates : availDates.map(x=>x.date);
-  const q = 'team='+TEAM + (useDates.length ? ('&dates='+encodeURIComponent(useDates.join(','))) : '');
+  const q = 'team=0' + (useDates.length ? ('&dates='+encodeURIComponent(useDates.join(','))) : '');   // ⭐ 取全部团队，前端按 sheetTeamSel 过滤
   const d = await jget('/api/finance/team-sheet?'+q);
   if(!d || !d.ok){
     document.getElementById('tbody').innerHTML='<tr><td colspan="5" class="empty">读取失败，请刷新重试</td></tr>';
@@ -364,10 +360,13 @@ function renderStats(items){
 
 function renderRows(){
   const tbody = document.getElementById('tbody');
-  const items = ownerFilter ? allItems.filter(i=>String(i.owner||'0')===ownerFilter) : allItems;
-  renderStats(items);   // ⭐ 每次渲染都重算合计：筛选后应付合计/待结/单数/份数同步变化
+  // ⭐ 团队筛选(toggle)+归属筛选 叠加本地过滤
+  let items = allItems;
+  if(sheetTeamSel) items = items.filter(i=>Number(i.team)===sheetTeamSel);
+  if(ownerFilter) items = items.filter(i=>String(i.owner||'0')===ownerFilter);
+  renderStats(items);   // ⭐ 每次渲染都重算合计：筛选后应付合计/单数/份数同步变化
   if(!items.length){
-    tbody.innerHTML='<tr><td colspan="5" class="empty">'+(ownerFilter?'该归属人在这几天没有团队'+TEAM+'的订单':'所选日期没有团队'+TEAM+'的订单')+'</td></tr>';
+    tbody.innerHTML='<tr><td colspan="5" class="empty">'+(sheetTeamSel?'该归属人在团队'+sheetTeamSel+'这几天没有订单':'所选日期没有订单')+'</td></tr>';
     return;
   }
   tbody.innerHTML = items.map(it=>{

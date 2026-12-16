@@ -6378,13 +6378,17 @@ def finance_team_owners():
     解决"必须先选日期才能选归属人"——归属人列表不再依赖所选日期。口径同 team-sheet(有效单+门店隔离)。"""
     db = g.db
     _team = str(request.args.get("team") or "1")
-    if _team not in ("1", "2"):
+    if _team not in ("0", "1", "2"):
         _team = "1"
     sc, sp = _signer_clause(request.args, "o")
     stc, stp = store_scope(getattr(g, "cur_user", None), request.args.get("store"))
-    where = ("o.deleted_at IS NULL AND o.status!='cancelled' "
-             "AND COALESCE(o.delivery_team,1)=?" + sc + stc)
-    params = [int(_team)] + list(sp) + list(stp)
+    where = "o.deleted_at IS NULL AND o.status!='cancelled' "
+    params = []
+    if _team != "0":   # ⭐ 0=全部团队
+        where += " AND COALESCE(o.delivery_team,1)=?"
+        params.append(int(_team))
+    where += sc + stc
+    params += list(sp) + list(stp)
     rows = db.execute(
         "SELECT CAST(o.created_by AS TEXT) k, MAX(o.created_by_name) nm, COUNT(*) n "
         "FROM orders o WHERE " + where + " GROUP BY CAST(o.created_by AS TEXT) "
@@ -6506,8 +6510,8 @@ def finance_team_sheet():
     db = g.db
     cur = db.cursor()
     team = str(request.args.get("team") or "1")
-    if team not in ("1", "2"):
-        team = "1"
+    if team not in ("0", "1", "2"):
+        team = "1"   # ⭐ 0=全部团队（对账单团队筛选 toggle 取消时看全部）；1/2=单团队
     dates_raw = (request.args.get("dates") or "").strip()
     fallback = False
     if dates_raw:
@@ -6525,13 +6529,20 @@ def finance_team_sheet():
     stc, stp = store_scope(getattr(g, "cur_user", None), request.args.get("store"))
     marks = ",".join("?" * len(dates))
     where = ("o.booking_date IN (%s) AND o.deleted_at IS NULL AND o.status!='cancelled' "
-             "AND COALESCE(o.delivery_team,1)=?" % marks) + sc + stc
+             % marks)
+    params = list(dates)
+    if team != "0":
+        # ⭐ team=0=全部团队（toggle 取消）；否则只取该团队
+        where += " AND COALESCE(o.delivery_team,1)=?"
+        params.append(int(team))
+    where += sc + stc
+    params += list(sp) + list(stp)
     rows = cur.execute(
         "SELECT o.id, o.created_by, o.created_by_name, o.contact_name, o.contact_phone, "
         "o.booking_date, o.address, o.raw_text, o.amount, o.menu_name, "
-        "o.team_settled settled, o.setup_flag "
+        "o.team_settled settled, o.setup_flag, COALESCE(o.delivery_team,1) dteam "
         "FROM orders o WHERE " + where + " ORDER BY o.booking_date DESC, o.id DESC",
-        list(dates) + [int(team)] + list(sp) + list(stp)).fetchall()
+        params).fetchall()
     items = []
     total = unsettled = 0.0
     n_unsettled = 0
@@ -6547,7 +6558,9 @@ def finance_team_sheet():
                 "GROUP BY order_id, people" % _pm, _row_ids).fetchall():
             _pkg_by_order.setdefault(pp["order_id"], {})[str(int(pp["people"]))] = int(pp["q"] or 0)
     for r in rows:
-        amt, outsource, fuel, units, pay_manual = _team_payable_parts(db, r["id"], team)
+        # ⭐ team=0（全部）时每单按它自己的 delivery_team 算应付（两团队口径不同）
+        _this_team = r["dteam"] if team == "0" else int(team)
+        amt, outsource, fuel, units, pay_manual = _team_payable_parts(db, r["id"], _this_team)
         s_flag = bool(r["settled"])
         _od = dict(r)
         try:
@@ -6564,6 +6577,7 @@ def finance_team_sheet():
         owners.setdefault(oid_key, {"name": r["created_by_name"] or "未标注", "n": 0})
         owners[oid_key]["n"] += 1
         items.append({"id": r["id"], "date": r["booking_date"],
+                      "team": int(r["dteam"]),   # ⭐ 每单所属团队，供前端团队筛选本地过滤
                       "name": r["contact_name"] or "—",
                       "pkg": (str(r["menu_name"] or "")[:40]),
                       "outsource": outsource, "fuel": fuel, "amt": amt, "units": units,
