@@ -1324,6 +1324,7 @@ def api_archive():
             clean.append(r)
         return jsonify({"ok": True, "total": len(clean), "pending": CA.summary().get("pending"),
                         "fields": CA.FIELDS,
+                        "sysExtra": CA.SYS_EXTRA,
                         "items": list(reversed(clean))})
     except Exception as e:
         return jsonify({"ok": False, "msg": str(e)}), 500

@@ -77,6 +77,13 @@
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 var ACT_CN={create:'新增',edit:'修改',delete:'删除',restore:'恢复',write:'其他'};
 function actClass(a){return a==='create'?'create':a==='edit'?'edit':(a==='delete'||a==='purge')?'delete':a==='restore'?'restore':'edit';}
+// 系统标注字段值格式化（承接团队1/2、出餐配送 是/否）
+function fmtSys(k,v){
+  if(v===null||v==='')return '—';
+  if(k==='delivery_team')return '团队'+v;
+  if(k==='served'||k==='delivered')return (String(v)==='1'||v===true)?'是':'否';
+  return String(v);
+}
 function loadArchive(){
   fetch('/api/archive').then(r=>r.json()).then(d=>{
     var box=document.getElementById('arList'), cnt=document.getElementById('arCount');
@@ -86,6 +93,7 @@ function loadArchive(){
       return;
     }
     window.__arFields=d.fields||{};
+    window.__arSys=d.sysExtra||{};
     var h='', lastDay='';
     cnt.textContent='共 '+d.total+' 条记录'+(d.pending?' · 有记录正在同步到云端':' · 均已存档');
     if(d.pending) h+='<div class="ar-note" style="background:#fff3cd;border-color:#f0c98a;color:#8a4b00">⏳ 有记录还没存到云端，系统正在自动重试（也可点「立即存到云端」）。</div>';
@@ -101,37 +109,36 @@ function loadArchive(){
       var sum=it.summary||('订单 #'+(it.order_id||'—')+' '+(it.customer||''));
       var time=(it.ts||'').slice(11,16);
       var who=it.operator?('操作人：'+esc(it.operator)):'';
-      // 逐字段变更明细（像企业变更记录：改前 → 改后）
+      // ⭐ 2026-12-16：订单业务信息(金额/日期/客户等)原单原文已直接呈现，不再单列。
+      //    这里只标注原单里没有的【系统字段】(归属人/承接团队/配送人/状态等)。
+      var sys=window.__arSys||{};
       var changes=it.changes||[];
       var detail='<div class="ar-detail">';
-      if(changes.length){
-        changes.forEach(function(c){
-          detail+='<div class="ar-chg">'
-            +'<span class="ar-chg-lbl">'+esc(c.label||c.field)+'</span>'
-            +'<span class="ar-chg-old">'+(c.before?esc(c.before):'（空）')+'</span>'
-            +'<span class="ar-chg-arw">→</span>'
-            +'<span class="ar-chg-new">'+(c.after?esc(c.after):'（空）')+'</span>'
-            +'</div>';
+      var sysRows='';
+      // 修改单：系统字段的改前→改后
+      changes.forEach(function(c){
+        if(!(c.field in sys))return;   // 跳过原单已覆盖的订单字段
+        sysRows+='<div class="ar-chg">'
+          +'<span class="ar-chg-lbl">'+esc(sys[c.field]||c.label||c.field)+'</span>'
+          +'<span class="ar-chg-old">'+esc(fmtSys(c.field,c.before))+'</span>'
+          +'<span class="ar-chg-arw">→</span>'
+          +'<span class="ar-chg-new">'+esc(fmtSys(c.field,c.after))+'</span>'
+          +'</div>';
+      });
+      // 新增/删除单：没有改前改后，列系统字段快照
+      var snap = it.after && Object.keys(it.after).length ? it.after
+               : (it.before && Object.keys(it.before).length ? it.before : null);
+      var snapKind = (it.after && Object.keys(it.after).length) ? '新增' : '删除';
+      if(snap){
+        Object.keys(snap).forEach(function(k){
+          if(!(k in sys))return;
+          var v=snap[k];
+          sysRows+='<div class="ar-chg"><span class="ar-chg-lbl">'+esc(sys[k]||k)+'</span>'
+            +'<span class="ar-chg-'+(snapKind==='删除'?'old':'new')+'" style="grid-column:2/5">'+esc(fmtSys(k,v))+'</span></div>';
         });
-        // 新增单/删除单没有改前改后对比，展示该单完整字段快照
-      } else if(it.after && Object.keys(it.after).length){
-        detail+='<div class="ar-detail-hint">这条是新增，下面是录入时的完整信息：</div>';
-        for(var k in it.after){
-          var v=it.after[k];
-          if(v===null||v==='')continue;
-          detail+='<div class="ar-chg"><span class="ar-chg-lbl">'+esc((window.__arFields||{})[k]||k)+'</span>'
-            +'<span class="ar-chg-new" style="grid-column:2/5">'+esc(v)+'</span></div>';
-        }
-      } else if(it.before && Object.keys(it.before).length){
-        detail+='<div class="ar-detail-hint">这条是删除，删除前的信息：</div>';
-        for(var k2 in it.before){
-          var v2=it.before[k2];
-          if(v2===null||v2==='')continue;
-          detail+='<div class="ar-chg"><span class="ar-chg-lbl">'+esc((window.__arFields||{})[k2]||k2)+'</span>'
-            +'<span class="ar-chg-old" style="grid-column:2/5">'+esc(v2)+'</span></div>';
-        }
-      } else {
-        detail+='<div class="ar-detail-hint">这条记录没有更详细的字段变化（早期记录未保存详情）。</div>';
+      }
+      if(sysRows){
+        detail+='<div class="ar-detail-hint">系统标注（原单里没有的信息）：</div>'+sysRows;
       }
       // ⭐ 原单：补录/修改的单，显示录入原文 + 原文解析值vs当前值（复用 calc_raw_changes）
       var orig=it.orig;
@@ -155,7 +162,8 @@ function loadArchive(){
         detail+='</div>';
       }
       detail+='</div>';
-      var canExpand=changes.length||(it.after&&Object.keys(it.after).length)||(it.before&&Object.keys(it.before).length)||(it.orig&&(it.orig.raw||(it.orig.changes&&it.orig.changes.length)));
+      // 仅当真有内容（系统标注 或 原单）才允许展开，避免点开空白
+      var canExpand=!!(sysRows||(it.orig&&(it.orig.raw||(it.orig.changes&&it.orig.changes.length))));
       h+='<div class="ar-item'+(canExpand?' clickable':'')+'"'+(canExpand?' onclick="this.classList.toggle(\'open\')"':'')+'>'
         +'<div class="ar-top">'
         +'<span class="ar-act '+actClass(act)+'">'+esc(label)+'</span>'

@@ -66,6 +66,28 @@ FIELDS = {
 }
 FIELD_CN = FIELDS   # 兼容旧引用
 
+# ⭐ 2026-12-16：原单（录入原文）里【没有】的字段——这些才需要在详情里单独标注。
+#    其余订单信息(金额/日期/客户/电话/地址/备注/套餐/押金/时间等)原单原文已直接呈现，
+#    不再逐字段单列，避免重复。前端详情区只显示这份白名单里的字段。
+SYS_EXTRA = {
+    "created_by_name": "归属人", "delivery_team": "承接团队",
+    "entered_by_name": "录入人", "delivery_person": "配送人",
+    "delivery_fee": "配送费", "source": "客户来源",
+    "status": "状态", "payment_status": "付款状态", "deposit_status": "押金状态",
+    "served": "已出餐", "delivered": "已配送",
+}
+
+
+def fmt_sys_value(field, value):
+    """系统标注字段的值格式化：承接团队1/2、已出餐/已配送 是/否。"""
+    if value is None or value == "":
+        return "—"
+    if field == "delivery_team":
+        return "团队" + str(value)
+    if field in ("served", "delivered"):
+        return "是" if str(value) in ("1", "True", "true") else "否"
+    return str(value)
+
 
 def raw_original(order_id, db):
     """⭐ 2026-12-16：给存档详情附「原单」——原始录入原文 + 原文解析值与当前值的差异。
