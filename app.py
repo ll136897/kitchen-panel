@@ -1314,6 +1314,13 @@ def api_archive():
                                              r.get("before"), r.get("after"))
             # ⭐ 逐字段变更明细（供页面点开展开看"从什么改成什么"，像企业变更记录）
             r["changes"] = CA.detail_changes(r.get("before"), r.get("after"))
+            # ⭐ 2026-12-16：旧记录（原单功能上线前产生、没存orig）现场补算——
+            #    只要订单还在库里，就能从 raw_text 算出原单，不必等新操作、不必重录。
+            if not r.get("orig") and r.get("order_id") and getattr(g, "db", None):
+                try:
+                    r["orig"] = CA.raw_original(r.get("order_id"), g.db)
+                except Exception:
+                    r["orig"] = None
             clean.append(r)
         return jsonify({"ok": True, "total": len(clean), "pending": CA.summary().get("pending"),
                         "fields": CA.FIELDS,
