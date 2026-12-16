@@ -30,7 +30,10 @@
   .team-chip .tdot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
   .team-chip.t1 .tdot{background:#e74c3c}
   .team-chip.t2 .tdot{background:#6e8090}
+  /* ⭐ 2026-12-16：选中团队时，chip 自带边框变该团队色（团队1红/团队2莫兰迪蓝灰），保留虚线下划线选中态 */
   .team-chip.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
+  .team-chip.t1.on{border-color:#e74c3c;background:#fff5f3;color:#b8321f}
+  .team-chip.t2.on{border-color:#6e8090;background:#f2f5f7;color:#41545f}
   .team-chip:active{transform:scale(.92)}
   .date-scroll{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-width:0;padding-bottom:4px}
   .dchip{font-size:11px;padding:4px 9px;border:1px solid #e0d5c6;border-radius:7px;background:#fff;color:#6b5b4b;cursor:pointer;white-space:nowrap;flex:0 0 auto}
@@ -221,8 +224,14 @@ async function jget(url){
 
 // 有单日期条（一排横滑，最近在最前）
 async function loadDates(){
-  const d = await jget('/api/finance/settle-dates');
+  // ⭐ 只取该团队有单的日期（口径同 team-sheet 的 delivery_team）
+  const d = await jget('/api/finance/settle-dates?team='+TEAM);
   availDates = (d && d.dates) || [];
+  // 当前选中的日期若不在新列表里（切团队后该团队那天没单），清掉避免空筛
+  if(selectedDates.length){
+    const valid = availDates.map(x=>x.date);
+    selectedDates = selectedDates.filter(x=>valid.indexOf(x)>=0);
+  }
   renderDateChips();
 }
 function renderDateChips(){

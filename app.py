@@ -6343,11 +6343,18 @@ def finance_settle_dates():
     stc, stp = store_scope(getattr(g, "cur_user", None), request.args.get("store"))
     where = "o.deleted_at IS NULL AND o.status!='cancelled' " \
             "AND o.booking_date IS NOT NULL AND o.booking_date!=''" + sc + stc
+    params = list(sp) + list(stp)
+    # ⭐ 2026-12-16：团队对账单只要【该团队有单】的日期。口径与 team-sheet 完全一致
+    #   (COALESCE(delivery_team,1)=team)；不传 team 时保持原行为(财务页结算弹层全团队)。
+    _team = str(request.args.get("team") or "")
+    if _team in ("1", "2"):
+        where += " AND COALESCE(o.delivery_team,1)=?"
+        params.append(int(_team))
     rows = db.execute(
         "SELECT o.booking_date d, COUNT(*) n, "
         "SUM(CASE WHEN o.team_settled=0 THEN 1 ELSE 0 END) un "
         "FROM orders o WHERE " + where + " GROUP BY o.booking_date "
-        "ORDER BY o.booking_date DESC", list(sp)+list(stp)).fetchall()
+        "ORDER BY o.booking_date DESC", params).fetchall()
     return jsonify({"ok": True, "dates": [
         {"date": r["d"], "n": r["n"], "unsettled": (r["un"] or 0)} for r in rows]})
 
