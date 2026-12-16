@@ -777,11 +777,13 @@ def before():
         g._archive_before = None
         if request.method in ("POST", "PUT", "PATCH", "DELETE") and "/api/orders" in request.path:
             import re as _re
+            import change_archive as _CA0
             _m = _re.search(r"/api/orders/(\d+)", request.path)
             if _m and getattr(g, "db", None):
+                # ⭐ 抓全部存档字段（和 after 同一份清单），供展开看逐字段变更
+                _cols = "id," + ",".join(_CA0.FIELDS.keys())
                 _row = g.db.execute(
-                    "SELECT id,contact_name,booking_date,amount,note FROM orders WHERE id=?",
-                    (_m.group(1),)).fetchone()
+                    "SELECT %s FROM orders WHERE id=?" % _cols, (_m.group(1),)).fetchone()
                 if _row:
                     g._archive_before = dict(_row)
     except Exception:
@@ -1254,11 +1256,12 @@ def auto_backup(response):
                         _new_ids = _res.get("order_ids") or ([_res["order_id"]] if _res.get("order_id") else [])
                     except Exception:
                         pass
+                _cols = "id," + ",".join(CA.FIELDS.keys())   # 存档字段清单（before/after 同一份）
                 if _new_ids:
                     # 批量录入：每单各记一条，带真实单号和改后值
                     for _nid in _new_ids:
                         _row = g.db.execute(
-                            "SELECT id,contact_name,booking_date,amount,note FROM orders WHERE id=?",
+                            "SELECT %s FROM orders WHERE id=?" % _cols,
                             (_nid,)).fetchone() if getattr(g, "db", None) else None
                         _aft = dict(_row) if _row else None
                         CA.record(_action, order_id=_nid,
@@ -1269,7 +1272,7 @@ def auto_backup(response):
                 else:
                     if _oid and getattr(g, "db", None) and _action != "delete":
                         _row = g.db.execute(
-                            "SELECT id,contact_name,booking_date,amount,note FROM orders WHERE id=?",
+                            "SELECT %s FROM orders WHERE id=?" % _cols,
                             (_oid,)).fetchone()
                         if _row:
                             _after = dict(_row)
@@ -1304,8 +1307,11 @@ def api_archive():
             if not r.get("summary"):
                 r["summary"] = CA._summarize(r.get("action"), r.get("order_id"),
                                              r.get("before"), r.get("after"))
+            # ⭐ 逐字段变更明细（供页面点开展开看"从什么改成什么"，像企业变更记录）
+            r["changes"] = CA.detail_changes(r.get("before"), r.get("after"))
             clean.append(r)
         return jsonify({"ok": True, "total": len(clean), "pending": CA.summary().get("pending"),
+                        "fields": CA.FIELDS,
                         "items": list(reversed(clean))})
     except Exception as e:
         return jsonify({"ok": False, "msg": str(e)}), 500
@@ -1320,7 +1326,7 @@ def api_archive_export():
     buf = _io.StringIO()
     w = csv.writer(buf)
     _cn = getattr(CA, "ACTION_CN", {})
-    w.writerow(["时间", "操作", "说明", "单号", "客户", "预约日期", "操作人", "备份状态"])
+    w.writerow(["时间", "操作", "说明", "单号", "客户", "预约日期", "操作人", "备份状态", "变更明细(逐字段)"])
     for r in rows:
         if r.get("action") == "write" and not r.get("order_id"):
             continue   # 过滤历史垃圾（parse/login）
@@ -1329,9 +1335,12 @@ def api_archive_export():
         # 直接用中文一句话摘要+中文动作，导出也能看懂（老记录没summary就现拼）
         summary = r.get("summary") or CA._summarize(
             r.get("action"), r.get("order_id"), r.get("before"), r.get("after"))
+        changes = CA.detail_changes(r.get("before"), r.get("after"))
+        chg_txt = "；".join("%s: %s→%s" % (c["label"], c["before"] or "空", c["after"] or "空")
+                           for c in changes)
         w.writerow([r.get("ts", ""), _cn.get(r.get("action"), r.get("action", "")),
                     summary, r.get("order_id", ""), r.get("customer", ""),
-                    r.get("date", ""), r.get("operator", ""), bks])
+                    r.get("date", ""), r.get("operator", ""), bks, chg_txt])
     out = buf.getvalue()
     # BOM 让 Excel 正确识别中文
     resp = app.response_class("\ufeff" + out, mimetype="text/csv; charset=utf-8")

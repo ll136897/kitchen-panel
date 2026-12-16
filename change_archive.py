@@ -50,8 +50,36 @@ def _trim_unlocked():
 
 ACTION_CN = {"create": "新增订单", "edit": "修改订单", "delete": "删除订单",
              "restore": "恢复订单", "write": "其他操作"}
-FIELD_CN = {"booking_date": "预约日期", "amount": "金额", "contact_name": "客户",
-            "note": "备注", "booking_time": "时间", "people": "人数"}
+# ⭐ 2026-12-16：存档要能「点开看具体从什么改成什么」(像企业变更记录)。
+#    这是存档要抓的全部业务字段（字段→中文名），app.py 的 before/after 抓取必须用同一份，
+#    否则前端展开没内容可看。raw_text 原文太长、内部时间戳无意义，不纳入。
+FIELDS = {
+    "booking_date": "预约日期", "booking_time": "预约时间", "meal_time": "用餐时间",
+    "pickup_time": "取餐时间", "contact_name": "客户", "contact_phone": "电话",
+    "address": "地址", "amount": "金额", "discount": "优惠", "deposit": "押金",
+    "note": "备注", "status": "状态", "payment_status": "付款状态",
+    "deposit_status": "押金状态", "created_by_name": "归属人",
+    "entered_by_name": "录入人", "delivery_person": "配送人", "delivery_fee": "配送费",
+    "delivery_team": "配送团队", "menu_name": "套餐", "source": "客户来源",
+    "setup_flag": "是否搭建", "served": "已出餐", "delivered": "已配送",
+}
+FIELD_CN = FIELDS   # 兼容旧引用
+
+
+def detail_changes(before, after):
+    """生成逐字段变更明细 [{field, label, before, after}]，供前端展开显示。
+    只返回真正变了的字段；金额/数字显示原值不加工（前端自己格式化）。"""
+    out = []
+    if not before or not after:
+        return out
+    for k, label in FIELDS.items():
+        a, b = before.get(k), after.get(k)
+        if a is None and b is None:
+            continue
+        sa, sb = ("" if a is None else str(a)), ("" if b is None else str(b))
+        if sa != sb:
+            out.append({"field": k, "label": label, "before": sa, "after": sb})
+    return out
 
 
 def _summarize(action, order_id, before, after):

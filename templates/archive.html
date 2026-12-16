@@ -28,6 +28,25 @@
   .ar-badge.warn{background:#fff3cd;color:#a86b00}
   .ar-empty{text-align:center;color:var(--muted);padding:40px 10px;line-height:1.8}
   .ar-count{font-size:12px;color:var(--muted);margin-bottom:8px}
+  .ar-item.clickable{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .ar-item.clickable:active{background:#faf8f5}
+  .ar-caret{color:var(--muted);font-size:11px;flex:0 0 auto;transition:transform .15s;line-height:1.5}
+  .ar-item.open .ar-caret{transform:rotate(90deg)}
+  .ar-detail{display:none;margin-top:9px;padding-top:9px;border-top:1px dashed var(--border)}
+  .ar-item.open .ar-detail{display:block}
+  .ar-chg{display:grid;grid-template-columns:76px 1fr 14px 1fr;gap:5px;align-items:start;
+    font-size:12px;line-height:1.5;padding:5px 0;border-bottom:1px solid #f4f1ec}
+  .ar-chg:last-child{border-bottom:none}
+  .ar-chg-lbl{color:var(--muted)}
+  .ar-chg-old{color:#a8625b;background:#fdf0ee;border-radius:5px;padding:2px 6px;word-break:break-all}
+  .ar-chg-new{color:#1b7a43;background:#eaf7ee;border-radius:5px;padding:2px 6px;word-break:break-all}
+  .ar-chg-arw{color:var(--muted);text-align:center}
+  .ar-detail-hint{font-size:11px;color:var(--muted);padding:4px 0}
+  @media(max-width:420px){
+    .ar-chg{grid-template-columns:1fr;gap:2px}
+    .ar-chg-lbl{font-weight:700}
+    .ar-chg-arw{display:none}
+  }
 </style>
 </head>
 <body>
@@ -58,6 +77,7 @@ function loadArchive(){
       box.innerHTML='<div class="ar-empty">还没有记录。<br>新增或修改一单后，这里会出现一条清楚的说明。</div>';
       return;
     }
+    window.__arFields=d.fields||{};
     var h='', lastDay='';
     cnt.textContent='共 '+d.total+' 条记录'+(d.pending?' · 有记录正在同步到云端':' · 均已存档');
     if(d.pending) h+='<div class="ar-note" style="background:#fff3cd;border-color:#f0c98a;color:#8a4b00">⏳ 有记录还没存到云端，系统正在自动重试（也可点「立即存到云端」）。</div>';
@@ -73,11 +93,47 @@ function loadArchive(){
       var sum=it.summary||('订单 #'+(it.order_id||'—')+' '+(it.customer||''));
       var time=(it.ts||'').slice(11,16);
       var who=it.operator?('操作人：'+esc(it.operator)):'';
-      h+='<div class="ar-item"><div class="ar-top">'
+      // 逐字段变更明细（像企业变更记录：改前 → 改后）
+      var changes=it.changes||[];
+      var detail='<div class="ar-detail">';
+      if(changes.length){
+        changes.forEach(function(c){
+          detail+='<div class="ar-chg">'
+            +'<span class="ar-chg-lbl">'+esc(c.label||c.field)+'</span>'
+            +'<span class="ar-chg-old">'+(c.before?esc(c.before):'（空）')+'</span>'
+            +'<span class="ar-chg-arw">→</span>'
+            +'<span class="ar-chg-new">'+(c.after?esc(c.after):'（空）')+'</span>'
+            +'</div>';
+        });
+        // 新增单/删除单没有改前改后对比，展示该单完整字段快照
+      } else if(it.after && Object.keys(it.after).length){
+        detail+='<div class="ar-detail-hint">这条是新增，下面是录入时的完整信息：</div>';
+        for(var k in it.after){
+          var v=it.after[k];
+          if(v===null||v==='')continue;
+          detail+='<div class="ar-chg"><span class="ar-chg-lbl">'+esc((window.__arFields||{})[k]||k)+'</span>'
+            +'<span class="ar-chg-new" style="grid-column:2/5">'+esc(v)+'</span></div>';
+        }
+      } else if(it.before && Object.keys(it.before).length){
+        detail+='<div class="ar-detail-hint">这条是删除，删除前的信息：</div>';
+        for(var k2 in it.before){
+          var v2=it.before[k2];
+          if(v2===null||v2==='')continue;
+          detail+='<div class="ar-chg"><span class="ar-chg-lbl">'+esc((window.__arFields||{})[k2]||k2)+'</span>'
+            +'<span class="ar-chg-old" style="grid-column:2/5">'+esc(v2)+'</span></div>';
+        }
+      } else {
+        detail+='<div class="ar-detail-hint">这条记录没有更详细的字段变化（早期记录未保存详情）。</div>';
+      }
+      detail+='</div>';
+      var canExpand=changes.length||(it.after&&Object.keys(it.after).length)||(it.before&&Object.keys(it.before).length);
+      h+='<div class="ar-item'+(canExpand?' clickable':'')+'"'+(canExpand?' onclick="this.classList.toggle(\'open\')"':'')+'>'
+        +'<div class="ar-top">'
         +'<span class="ar-act '+actClass(act)+'">'+esc(label)+'</span>'
         +'<div class="ar-main"><div class="ar-sum">'+esc(sum)+'</div>'
-        +'<div class="ar-meta">'+esc(time)+(who?' · '+who:'')+'</div></div>'
-        +badge+'</div></div>';
+        +'<div class="ar-meta">'+esc(time)+(who?' · '+who:'')+(canExpand?' · 点开看详情':'')+'</div></div>'
+        +(canExpand?'<span class="ar-caret">▶</span>':'')
+        +badge+'</div>'+detail+'</div>';
     });
     box.innerHTML=h;
   }).catch(()=>{
