@@ -443,7 +443,7 @@
        财务页其它卡片不动；团队切换在对账单自带的筛选条里完成。 -->
   <div class="fin-card" id="settleCard" style="padding:0;overflow:hidden">
     <iframe id="inlineSheetFrame" src="/reconcile/1?embed=1" title="团队对账单"
-      style="display:block;width:100%;border:0;min-height:420px"></iframe>
+      style="display:block;width:100%;border:0;min-height:0"></iframe>
   </div>
 
   <!-- 每单利润（默认收起为缩略框，点标题展开，省版面/少翻页） -->
@@ -852,9 +852,14 @@
 <script>
 // ⭐ 2026-12-17：内嵌对账单 iframe 自适应高度（选筛选出表格后自动撑高）
 window.addEventListener('message',function(e){
+  var f=document.getElementById('inlineSheetFrame');
   if(e.data && typeof e.data.__sheetH==='number'){
-    var f=document.getElementById('inlineSheetFrame');
-    if(f) f.style.height=Math.max(420,e.data.__sheetH+8)+'px';
+    if(f) f.style.height=Math.max(120,e.data.__sheetH+8)+'px';  // 无下限空白：未筛选时只贴合筛选条高度
+  }
+  // 内嵌对账单里切团队：换 iframe src，保持 embed=1 不跳出内嵌
+  if(e.data && e.data.__sheetNav){
+    var u=e.data.__sheetNav;
+    if(f) f.src = u + (u.indexOf('?')>=0?'&':'?') + 'embed=1';
   }
 });
 const PAY_LABEL = {paid:'已收', unpaid:'未收', partial:'部分'};

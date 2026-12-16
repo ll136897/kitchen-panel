@@ -18,8 +18,9 @@
   .btn.primary{background:var(--tone);color:#fff;border-color:var(--tone)}
   /* 归属徽标=筛选开关（简略表机制：点一下只看这人、再点看全部） */
   .obd{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;margin-left:0}
-  /* 选中【原色保留+莫兰迪灰褐虚线下划线】（统一莫兰迪风格）
-  .obd.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:800}
+  /* ⭐ 2026-12-17 修复：原注释少了闭合符号，把这条选中样式整段吞掉了，归属点击才没反应 */
+  .obd.on{text-decoration:underline dashed #a8998a;text-decoration-thickness:2px;text-underline-offset:3px;
+    font-weight:800;background:#f0ebe4 !important;border-radius:6px;padding:1px 5px}
   /* 选中角标已移除：改用莫兰迪虚线 */
   .obd:active{transform:scale(.9)}
   /* 三条筛选统一命名：团队筛选 / 归属筛选 / 日期筛选（同样的条样式） */
@@ -105,6 +106,10 @@
   body.embedded{padding-top:0!important;background:transparent!important;height:auto!important;min-height:0!important}
   body.embedded .wrap{padding:0!important;max-width:none!important}
   body.embedded .tools{padding:0!important;margin:0!important;background:transparent!important;border:none!important;border-radius:0!important}
+  /* ⭐ 内嵌时不显示"团队对账单"标题行和打印按钮（像残留的系统分类栏），未筛选只留三条筛选 */
+  body.embedded .tools-top{display:none!important}
+  body.embedded .datehint{display:none!important}
+  body.embedded .filter-hint{display:none!important}
   body.embedded .filter-hint{padding:22px 8px!important}
   body.embedded .sheet{border:none!important;box-shadow:none!important;padding:12px 0!important;border-radius:0!important}
   @media print{
@@ -215,7 +220,13 @@ function setSheetTeamFilter(t){
   const target = String(t||TEAM);
   if(target === String(TEAM)) return;
   const ow = ownerFilter ? ('?owner='+encodeURIComponent(ownerFilter)) : '';
-  location.href = '/reconcile/'+target+ow;
+  const url = '/reconcile/'+target+ow;
+  if(EMBED){
+    // ⭐ 内嵌财务页时：通知父页换 iframe src，保持内嵌（不跳成独立页、不冒出顶栏）
+    try{ parent.postMessage({__sheetNav:url},'*'); }catch(e){ location.href=url+ (ow?'&':'?') +'embed=1'; }
+  } else {
+    location.href = url;
+  }
 }
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
 
