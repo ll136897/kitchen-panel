@@ -99,9 +99,14 @@
   .rawpre{white-space:pre-wrap;word-break:break-all;background:#faf5ed;color:#3a2c20;border-radius:8px;padding:10px 12px;margin:0;font-family:inherit;font-size:13px;line-height:1.6}
   .raw-empty{color:#9a8b6a;padding:16px;text-align:center}
   .rawchg{background:#fff7e6;border:1px solid #ffd591;color:#a85b0b;border-radius:6px;padding:5px 8px;margin:0 0 8px;font-size:12px;line-height:1.45}
-  /* 弹层内嵌模式：隐藏"返回财务"（弹层有关闭键），工具条精简 */
+  /* ⭐ 弹层/财务页内嵌模式：去掉一切多余留白，避免"卡中卡"和巨大间隔（2026-12-17） */
   body.embedded .back-fin{display:none!important}
-  body.embedded .tools{border-radius:10px}
+  html:has(body.embedded){height:auto!important}
+  body.embedded{padding-top:0!important;background:transparent!important;height:auto!important;min-height:0!important}
+  body.embedded .wrap{padding:0!important;max-width:none!important}
+  body.embedded .tools{padding:0!important;margin:0!important;background:transparent!important;border:none!important;border-radius:0!important}
+  body.embedded .filter-hint{padding:22px 8px!important}
+  body.embedded .sheet{border:none!important;box-shadow:none!important;padding:12px 0!important;border-radius:0!important}
   @media print{
     body{background:#fff}
     .tools,.no-print,.raw-mask,.raw-sheet{display:none!important}
