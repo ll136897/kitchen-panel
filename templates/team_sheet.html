@@ -40,6 +40,7 @@
   .dchip.on{background:#3a2416;border-color:#3a2416;color:#fff;font-weight:700}
   .datehint{font-size:11px;color:#999;margin-top:8px}
   /* ===== 对账单主体（截图目标） ===== */
+  .filter-hint{text-align:center;color:#a89884;font-size:13px;padding:40px 12px;line-height:1.8}
   .sheet{background:#fff;border:1px solid var(--border-l);border-radius:14px;padding:24px 22px;box-shadow:var(--shadow-sm)}
   .sheet-head{border-bottom:3px solid var(--tone);padding-bottom:16px;margin-bottom:6px}
   .sheet-brand{font-size:12px;color:#a89884;letter-spacing:2px;margin-bottom:8px}
@@ -123,9 +124,8 @@
   <!-- 工具条：截图/打印时隐藏 -->
   <div class="tools no-print">
     <div class="tools-top">
-      <h2>📋 团队{{ team }}对账单 <span style="font-size:11px;color:#999;font-weight:400">（核对后截图发团队，确认后转款）</span></h2>
+      <h2>💰 团队对账单 <span style="font-size:11px;color:#999;font-weight:400">（依次选团队 → 归属人 → 日期，核对后截图发团队）</span></h2>
       <div class="tools-btns">
-        <a class="btn back-fin" href="/finance">← 返回财务</a>
         <button class="btn primary" onclick="window.print()">🖨 打印/截图</button>
       </div>
     </div>
@@ -142,8 +142,9 @@
     <div class="datehint">点日期切换（只列有单的日期）；可多选。点客户名看原始录入。截图/打印时这些工具会自动隐藏。</div>
   </div>
 
-  <!-- 对账单主体：截图目标 -->
-  <div class="sheet" id="sheet">
+  <!-- ⭐ 2026-12-17：默认只显示筛选条，点筛选后才出现对账单主体 -->
+  <div id="filterHint" class="filter-hint">👆 先选归属人或日期，下面生成对账单</div>
+  <div class="sheet" id="sheet" style="display:none">
     <div class="sheet-head">
       <div class="sheet-brand">刘和牛户外烤肉 · 团队费用对账单</div>
       <div class="sheet-title">
@@ -195,12 +196,12 @@ const RULE = {{ ('应付口径：团队1 = 搭建配送一体（搭建费+配送
 let selectedDates = [];   // 空=默认当天/回退
 let availDates = [];      // 有单日期 [{date,n}]
 let ownerFilter = '';     // ''=全部；否则=created_by 字符串（'0'=未标注）
-// 主页面团队筛选切换时调用：对账单是单团队页，切团队=换页面（保留 embed/owner）
+// 团队筛选切换：对账单是单团队页，切团队=换页（保留当前归属预选）
 function setSheetTeamFilter(t){
   const target = String(t||TEAM);
   if(target === String(TEAM)) return;
-  const ow = URL_OWNER ? ('&owner='+encodeURIComponent(URL_OWNER)) : '';
-  location.href = '/finance/team-sheet/'+target+'?embed=1'+ow;
+  const ow = ownerFilter ? ('?owner='+encodeURIComponent(ownerFilter)) : '';
+  location.href = '/finance/team-sheet/'+target+ow;
 }
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
 
@@ -249,45 +250,66 @@ function toggleDate(d){
   const i=selectedDates.indexOf(d);
   if(i>=0) selectedDates.splice(i,1); else selectedDates.push(d);
   renderDateChips();
-  loadSheet();
+  onFilterChange();
 }
 
-// 归属徽标（简略表机制）：点一下只看这人、再点看全部
+// ⭐ 2026-12-17：归属人【独立】加载（不依赖日期），解决"必须先选日期才能选归属人"
+async function loadOwners(){
+  const d = await jget('/api/finance/team-owners?team='+TEAM);
+  window._owners = (d && d.owners) || {};
+  // 从别处带入的归属预选（?owner=xxx），仅首次生效
+  if(!window._ownerInitDone){
+    window._ownerInitDone = true;
+    if(URL_OWNER && window._owners[URL_OWNER]) ownerFilter = URL_OWNER;
+  }
+  renderOwnerChips(window._owners);
+  if(ownerFilter) onFilterChange();   // 带归属进来时直接出表
+}
+// 归属徽标：点一下只看这人、再点看全部
 function toggleOwner(id){
   ownerFilter = (ownerFilter === id) ? '' : id;
-  renderRows();
+  renderOwnerChips(window._owners);
+  onFilterChange();
 }
 function renderOwnerChips(owners){
   const box=document.getElementById('ownerChips'); if(!box) return;
   const keys = Object.keys(owners||{}).sort((a,b)=>(owners[b].n||0)-(owners[a].n||0));
-  if(!keys.length){ box.innerHTML=''; return; }
+  if(!keys.length){ box.innerHTML='<span style="font-size:11px;color:#999">暂无归属人</span>'; return; }
   let h = keys.map(id=>{
     const label = id==='0' ? '未标注' : signOf(owners[id].name);
     const cls = id==='0' ? 'who-none' : (label==='刘' ? 'who-me' : 'who-other');
     const on = (ownerFilter === id) ? ' on' : '';
     return '<span class="obd '+cls+on+'" role="button" tabindex="0" title="只看'+label+'的'+owners[id].n+'单（再点一次看全部）" onclick="toggleOwner(\''+id+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleOwner(\''+id+'\')}"><i class="obd-dot"></i>'+label+' '+owners[id].n+'</span>';
   }).join('');
-  h += '<button class="btn" style="font-size:11px;padding:3px 8px" onclick="ownerFilter=\'\';renderOwnerChips(window._owners);renderRows()">全部</button>';
+  h += '<button class="btn" style="font-size:11px;padding:3px 8px" onclick="toggleOwner(\'\')">全部</button>';
   box.innerHTML = h;
+}
+// ⭐ 筛选变化统一入口：选了归属人或日期才显示对账单，否则只显示筛选条
+function onFilterChange(){
+  const hasFilter = ownerFilter!=='' || selectedDates.length>0;
+  const sheet = document.getElementById('sheet');
+  const hint = document.getElementById('filterHint');
+  if(hasFilter){
+    sheet.style.display='';
+    hint.style.display='none';
+    loadSheet();
+  } else {
+    sheet.style.display='none';
+    hint.style.display='';
+  }
 }
 
 async function loadSheet(){
-  const q = 'team='+TEAM + (selectedDates.length ? ('&dates='+encodeURIComponent(selectedDates.join(','))) : '');
+  // ⭐ 没选日期但选了归属人 → 传全部有单日期，前端再按归属过滤（否则后端只回退当天，看不到该人历史单）
+  const useDates = selectedDates.length ? selectedDates : availDates.map(x=>x.date);
+  const q = 'team='+TEAM + (useDates.length ? ('&dates='+encodeURIComponent(useDates.join(','))) : '');
   const d = await jget('/api/finance/team-sheet?'+q);
   if(!d || !d.ok){
     document.getElementById('tbody').innerHTML='<tr><td colspan="5" class="empty">读取失败，请刷新重试</td></tr>';
     return;
   }
   allItems = d.items || [];
-  window._owners = d.owners || {};
-  // 首次用主页面带入的归属预选；之后换日期复位
-  if(!window._ownerInitDone){
-    window._ownerInitDone = true;
-    ownerFilter = (URL_OWNER && window._owners[URL_OWNER]) ? URL_OWNER : '';
-  } else {
-    ownerFilter = '';
-  }
-  renderOwnerChips(window._owners);
+  // ⭐ 归属人列表由 loadOwners() 独立维护，不再用这里按日期的 owners 覆盖
   document.getElementById('mDate').textContent = (d.dates||[]).join('、') + (d.fallback?'（当天没单，显示最近有单日）':'');
   document.getElementById('mNow').textContent = fmtNow();
   document.getElementById('ruleText').textContent = RULE;
@@ -387,8 +409,9 @@ function closeRaw(){
   document.getElementById('rawSheet').classList.remove('on');
 }
 
+// ⭐ 2026-12-17：默认只加载筛选条（团队已选/归属人/日期），不加载表格；点筛选后才出对账单
 loadDates();
-loadSheet();
+loadOwners();
 </script>
 </body>
 </html>

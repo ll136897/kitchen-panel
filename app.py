@@ -2087,16 +2087,18 @@ def order_detail(oid):
 
 
 @app.route("/history")
-@app.route("/finance")
 def finance_page():
+    # ⭐ 2026-12-17：旧财务一级页(finance.html)用户已不用，保留 /history 入口以防万一，
+    #    原文件不删；主入口 /finance 已改指向对账单(见下)。
     return render_template("finance.html", cur_user=g.cur_user)
 
+@app.route("/finance")
 @app.route("/finance/team-sheet/<int:team>")
-def finance_team_sheet_page(team):
-    """团队对账页（高频核对+截图发团队+转款）：团队1/团队2各一个独立页面。
-    team 仅允许 1/2，其它值重定向到团队1。"""
+def finance_team_sheet_page(team=1):
+    """⭐ 2026-12-17 升级为一级页：/finance 就是对账单(默认团队1)，覆盖旧财务页。
+    团队对账页（高频核对+截图发团队+转款）：team 仅允许 1/2，其它值重定向到团队1。"""
     if team not in (1, 2):
-        return redirect("/finance/team-sheet/1")
+        return redirect("/finance")
     return render_template("team_sheet.html", cur_user=g.cur_user, team=team)
 
 
@@ -6358,6 +6360,29 @@ def finance_settle_dates():
         "ORDER BY o.booking_date DESC", params).fetchall()
     return jsonify({"ok": True, "dates": [
         {"date": r["d"], "n": r["n"], "unsettled": (r["un"] or 0)} for r in rows]})
+
+
+@app.route("/api/finance/team-owners")
+def finance_team_owners():
+    """⭐ 2026-12-17：该团队【所有有单】的归属人（不受日期限制），供对账单归属筛选独立使用。
+    解决"必须先选日期才能选归属人"——归属人列表不再依赖所选日期。口径同 team-sheet(有效单+门店隔离)。"""
+    db = g.db
+    _team = str(request.args.get("team") or "1")
+    if _team not in ("1", "2"):
+        _team = "1"
+    sc, sp = _signer_clause(request.args, "o")
+    stc, stp = store_scope(getattr(g, "cur_user", None), request.args.get("store"))
+    where = ("o.deleted_at IS NULL AND o.status!='cancelled' "
+             "AND COALESCE(o.delivery_team,1)=?" + sc + stc)
+    params = [int(_team)] + list(sp) + list(stp)
+    rows = db.execute(
+        "SELECT CAST(o.created_by AS TEXT) k, MAX(o.created_by_name) nm, COUNT(*) n "
+        "FROM orders o WHERE " + where + " GROUP BY CAST(o.created_by AS TEXT) "
+        "ORDER BY n DESC", params).fetchall()
+    owners = {}
+    for r in rows:
+        owners[r["k"] or "0"] = {"name": r["nm"] or "未标注", "n": r["n"]}
+    return jsonify({"ok": True, "owners": owners})
 
 
 def _team_payable_parts(db, oid, team):
