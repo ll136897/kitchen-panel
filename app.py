@@ -6500,6 +6500,16 @@ def finance_team_sheet():
     total = unsettled = 0.0
     n_unsettled = 0
     owners = {}
+    # ⭐ 每单套餐人数×份数（合计排「N人餐×N」用，口径同备餐缩略表；归属筛选后前端能各自汇总）
+    _pkg_by_order = {}
+    _row_ids = [r["id"] for r in rows]
+    if _row_ids:
+        _pm = ",".join("?" * len(_row_ids))
+        for pp in cur.execute(
+                "SELECT order_id, people, SUM(quantity) q FROM order_packages "
+                "WHERE order_id IN (%s) AND people IS NOT NULL AND people>0 "
+                "GROUP BY order_id, people" % _pm, _row_ids).fetchall():
+            _pkg_by_order.setdefault(pp["order_id"], {})[str(int(pp["people"]))] = int(pp["q"] or 0)
     for r in rows:
         amt, outsource, fuel, units, pay_manual = _team_payable_parts(db, r["id"], team)
         s_flag = bool(r["settled"])
@@ -6524,15 +6534,27 @@ def finance_team_sheet():
                       "addr": r["address"] or "", "owner": oid_key,
                       "owner_name": r["created_by_name"] or "",
                       "raw": _raw, "raw_changes": _chg, "pay_manual": pay_manual,
-                      "settled": s_flag, "setup": r["setup_flag"]})
+                      "settled": s_flag, "setup": r["setup_flag"],
+                      "pkgMix": _pkg_by_order.get(r["id"], {})})
         total = round(total + amt, 2)
         if not s_flag:
             unsettled = round(unsettled + amt, 2)
             n_unsettled += 1
+    # ⭐ 2026-12-16：套餐人数×份数聚合（合计排显示「N人餐×N」），口径与备餐缩略表一致：
+    #    按 order_packages.people 分组累加 quantity。只统计当前筛选出的订单。
+    pkg_mix = {}
+    if items:
+        _ids = [it["id"] for it in items]
+        _marks = ",".join("?" * len(_ids))
+        for pr in cur.execute(
+                "SELECT people, SUM(quantity) q FROM order_packages "
+                "WHERE order_id IN (%s) AND people IS NOT NULL AND people>0 "
+                "GROUP BY people" % _marks, _ids).fetchall():
+            pkg_mix[str(int(pr["people"]))] = int(pr["q"] or 0)
     return jsonify({"ok": True, "team": team, "dates": dates, "fallback": fallback,
                     "items": items, "n": len(items), "total": total,
                     "unsettled": unsettled, "n_unsettled": n_unsettled,
-                    "owners": owners})
+                    "owners": owners, "pkgMix": pkg_mix})
 
 
 @app.route("/api/finance/team-settle", methods=["POST"])

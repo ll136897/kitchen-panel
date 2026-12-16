@@ -54,6 +54,9 @@
   .sumcell .k{font-size:11px;color:#8a7364;margin-bottom:6px}
   .sumcell .v{font-size:20px;font-weight:800;color:var(--tone);white-space:nowrap}
   .sumcell.main .v{font-size:26px}
+  /* ⭐ 套餐份数格：N人餐×N 参考备餐缩略表，多项时缩小换行，不撑宽版面 */
+  .sumcell .v.sumpkg{font-size:12px;font-weight:700;white-space:normal;line-height:1.5;overflow-wrap:break-word}
+  .sumcell .v.sumpkg .pkg{display:inline-block;margin:1px 3px}
   /* 明细表 */
   /* 核心规则：table-layout:fixed 让表格宽度恒等于容器，7列nowrap曾把390px手机撑到434px */
   .tbl{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:14px;font-size:13px}
@@ -151,9 +154,9 @@
     </div>
 
     <div class="sumbox">
-      <div class="sumcell main"><div class="k">应付合计</div><div class="v" id="sTotal">¥0.00</div></div>
-      <div class="sumcell"><div class="k">待结（未付）</div><div class="v" id="sWait">¥0.00</div></div>
-      <div class="sumcell"><div class="k">已结清</div><div class="v" id="sDone">¥0.00</div></div>
+      <div class="sumcell main"><div class="k">合计金额</div><div class="v" id="sTotal">¥0.00</div></div>
+      <div class="sumcell"><div class="k">合计单数</div><div class="v" id="sCount">0单</div></div>
+      <div class="sumcell"><div class="k">套餐份数</div><div class="v sumpkg" id="sPkgMix">—</div></div>
     </div>
 
     <table class="tbl">
@@ -294,13 +297,22 @@ async function loadSheet(){
 // 合计/单数/份数按"当前显示的 items"算（筛选归属后跟着变），口径=逐单 amt 求和（与后端 team-summary 同源）
 function renderStats(items){
   const total = items.reduce((s,i)=>s+Number(i.amt||0),0);
-  const wait  = items.filter(i=>!i.settled).reduce((s,i)=>s+Number(i.amt||0),0);
   const units = items.reduce((s,i)=>s+(Number(i.units)||0),0);
   document.getElementById('mN').textContent = items.length;
   document.getElementById('mUnits').textContent = units;
   document.getElementById('sTotal').textContent = money(total);
-  document.getElementById('sWait').textContent = money(wait);
-  document.getElementById('sDone').textContent = money(total-wait);
+  document.getElementById('sCount').textContent = items.length + '单';
+  // ⭐ 套餐份数：按人数聚合（口径同备餐缩略表：按 people 分组累加 quantity），渲染「N人餐×N」
+  const mix={};
+  items.forEach(i=>{ const pm=i.pkgMix||{}; Object.keys(pm).forEach(k=>{ mix[k]=(mix[k]||0)+Number(pm[k]||0); }); });
+  const keys=Object.keys(mix).map(Number).sort((a,b)=>a-b);
+  const palette=['#e67e22','#2d6cdf','#27ae60','#c0392b','#8e44ad','#16a085','#d35400','#2980b9'];
+  const mixEl=document.getElementById('sPkgMix');
+  if(mixEl){
+    mixEl.innerHTML = keys.length
+      ? keys.map((k,idx)=>'<span class="pkg" style="color:'+palette[idx%palette.length]+'">'+k+'人餐×'+mix[k]+'</span>').join('')
+      : '—';
+  }
 }
 
 function renderRows(){
