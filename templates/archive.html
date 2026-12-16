@@ -42,6 +42,13 @@
   .ar-chg-new{color:#1b7a43;background:#eaf7ee;border-radius:5px;padding:2px 6px;word-break:break-all}
   .ar-chg-arw{color:var(--muted);text-align:center}
   .ar-detail-hint{font-size:11px;color:var(--muted);padding:4px 0}
+  /* 原单：录入原文 + 原文解析值vs当前值（复用 calc_raw_changes 口径） */
+  .ar-orig{margin-top:9px;padding:8px 10px;background:#faf8f3;border:1px solid #e8e0d2;border-radius:8px}
+  .ar-orig-h{font-size:12px;font-weight:700;color:#8a6d3b;margin-bottom:5px}
+  .ar-orig-raw{font-size:11.5px;color:#6b5d4a;line-height:1.6;white-space:pre-wrap;word-break:break-all;
+    max-height:76px;overflow:auto;background:#fff;border-radius:6px;padding:6px 8px}
+  .ar-orig-chg{margin-top:6px}
+  .ar-orig-chg .ar-chg-lbl{color:#8a6d3b}
   @media(max-width:420px){
     .ar-chg{grid-template-columns:1fr;gap:2px}
     .ar-chg-lbl{font-weight:700}
@@ -125,8 +132,29 @@ function loadArchive(){
       } else {
         detail+='<div class="ar-detail-hint">这条记录没有更详细的字段变化（早期记录未保存详情）。</div>';
       }
+      // ⭐ 原单：补录/修改的单，显示录入原文 + 原文解析值vs当前值（复用 calc_raw_changes）
+      var orig=it.orig;
+      if(orig){
+        detail+='<div class="ar-orig"><div class="ar-orig-h">📄 原单（录入原文 vs 现在）</div>';
+        if(orig.raw) detail+='<div class="ar-orig-raw">'+esc(orig.raw)+'</div>';
+        if(orig.changes && orig.changes.length){
+          detail+='<div class="ar-orig-chg">';
+          orig.changes.forEach(function(c){
+            detail+='<div class="ar-chg">'
+              +'<span class="ar-chg-lbl">'+esc(c.label||c.line)+'</span>'
+              +'<span class="ar-chg-old">'+(c.from?esc(c.from):'（空）')+'</span>'
+              +'<span class="ar-chg-arw">→</span>'
+              +'<span class="ar-chg-new">'+(c.to?esc(c.to):'（空）')+'</span>'
+              +'</div>';
+          });
+          detail+='</div>';
+        } else {
+          detail+='<div class="ar-detail-hint">原文解析值与当前一致（这单没被改过，或改动不算实质变化）。</div>';
+        }
+        detail+='</div>';
+      }
       detail+='</div>';
-      var canExpand=changes.length||(it.after&&Object.keys(it.after).length)||(it.before&&Object.keys(it.before).length);
+      var canExpand=changes.length||(it.after&&Object.keys(it.after).length)||(it.before&&Object.keys(it.before).length)||(it.orig&&(it.orig.raw||(it.orig.changes&&it.orig.changes.length)));
       h+='<div class="ar-item'+(canExpand?' clickable':'')+'"'+(canExpand?' onclick="this.classList.toggle(\'open\')"':'')+'>'
         +'<div class="ar-top">'
         +'<span class="ar-act '+actClass(act)+'">'+esc(label)+'</span>'

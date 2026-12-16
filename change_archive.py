@@ -6,6 +6,7 @@
   2. 启动时拉取 = 合并（按 epoch 去重），不覆盖本地未推记录
   3. push 遇 409 冲突自动重新 GET sha 再 PUT（多 worker 并发不丢）
   4. 后台兜底线程每 30s 有未推记录就重试，和主库备份同一套纪律
+  5. 2026-12-16：涉及补录/修改的单，存档带「原单」——录入原文解析值 vs 当前值的差异
 """
 import os
 import json
@@ -66,6 +67,36 @@ FIELDS = {
 FIELD_CN = FIELDS   # 兼容旧引用
 
 
+def raw_original(order_id, db):
+    """⭐ 2026-12-16：给存档详情附「原单」——原始录入原文 + 原文解析值与当前值的差异。
+
+    复用系统既有唯一口径：parser.own_raw_block（从多单原文切本单段）+ calculator.calc_raw_changes
+    （归一后对比，12.30/12:30、无=空等格式噪音不算改动）。禁止在这里另写解析逻辑。
+    返回 {"raw": 原文, "changes": [{line,label,from,to}]}，无原文或算不出返回 None。"""
+    if not order_id or db is None:
+        return None
+    try:
+        row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+        if not row:
+            return None
+        o = dict(row)
+        from parser import own_raw_block
+        raw = (o.get("own_raw_text") or "").strip()
+        if not raw:
+            raw = own_raw_block(o.get("raw_text") or "", o.get("contact_name") or "",
+                                o.get("contact_phone") or "", o.get("amount"),
+                                o.get("address") or "") or (o.get("raw_text") or "")
+        if not raw:
+            return None
+        o["own_raw_text"] = raw
+        from calculator import calc_raw_changes
+        changes = calc_raw_changes(o) or []
+        return {"raw": raw, "changes": changes}
+    except Exception as e:
+        print("[archive] 原单计算跳过:", e)
+        return None
+
+
 def detail_changes(before, after):
     """生成逐字段变更明细 [{field, label, before, after}]，供前端展开显示。
     只返回真正变了的字段；金额/数字显示原值不加工（前端自己格式化）。"""
@@ -107,8 +138,8 @@ def _summarize(action, order_id, before, after):
 
 
 def record(action, order_id=None, customer=None, date=None, before=None, after=None,
-           backup=None, operator=None, note=None):
-    """追加一条存档记录（带中文标注+一句话摘要），返回该条（供接口回执用）。"""
+           backup=None, operator=None, note=None, orig=None):
+    """追加一条存档记录（带中文标注+一句话摘要+原单），返回该条（供接口回执用）。"""
     global _pending
     entry = {
         "ts": _now(), "epoch": round(time.time(), 3),
@@ -117,6 +148,7 @@ def record(action, order_id=None, customer=None, date=None, before=None, after=N
         "order_id": order_id, "customer": customer, "date": date,
         "before": before, "after": after, "backup": backup,
         "operator": operator, "note": note,
+        "orig": orig,   # 原单：录入原文 + 原文解析值vs当前值的差异（补录/修改单）
     }
     try:
         with _lock:

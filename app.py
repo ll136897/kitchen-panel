@@ -1264,11 +1264,13 @@ def auto_backup(response):
                             "SELECT %s FROM orders WHERE id=?" % _cols,
                             (_nid,)).fetchone() if getattr(g, "db", None) else None
                         _aft = dict(_row) if _row else None
+                        # 原单：录入原文解析值 vs 当前值（复用 calc_raw_changes 唯一口径）
+                        _orig = CA.raw_original(_nid, g.db) if getattr(g, "db", None) else None
                         CA.record(_action, order_id=_nid,
                                   customer=(_aft or {}).get("contact_name"),
                                   date=(_aft or {}).get("booking_date"),
                                   before=None, after=_aft, backup=_bk, operator=_who,
-                                  note=request.path)
+                                  note=request.path, orig=_orig)
                 else:
                     if _oid and getattr(g, "db", None) and _action != "delete":
                         _row = g.db.execute(
@@ -1277,10 +1279,13 @@ def auto_backup(response):
                         if _row:
                             _after = dict(_row)
                             _cust = _cust or _after.get("contact_name")
+                    # 原单：录入原文解析值 vs 当前值（补录/修改单才需要；delete 不算）
+                    _orig = CA.raw_original(_oid, g.db) if (_oid and getattr(g, "db", None)
+                                                            and _action in ("create", "edit")) else None
                     CA.record(_action, order_id=_oid, customer=_cust,
                               date=(_after or _before or {}).get("booking_date"),
                               before=_before, after=_after, backup=_bk, operator=_who,
-                              note=request.path)
+                              note=request.path, orig=_orig)
                 # 立即推 GitHub 独立存档（失败不影响主操作，只记日志）
                 CA.push_to_github()
             except Exception:
