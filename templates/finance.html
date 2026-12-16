@@ -439,34 +439,11 @@
     <div class="fin-kpi" id="kpiBox" style="margin-bottom:0"></div>
   </div>
 
-  <!-- ⭐ 2026-12-01 团队费用结算：独立模块卡片（收起=一行摘要，展开=按归属人分块） -->
-  <div class="fin-card" id="settleCard">
-    <div class="settle-head" onclick="toggleSettleCard()">
-      <div class="settle-title"><span class="settle-ico">💰</span><span>团队费用结算</span><span class="settle-sub" id="settleHeadSub">加载中…</span></div>
-      <span class="sheet-links" onclick="event.stopPropagation()">
-        <a class="sheet-link t1" href="javascript:void(0)" onclick="openTeamSheet(1)" title="弹出团队1对账单">📋 团队1对账单</a>
-        <a class="sheet-link t2" href="javascript:void(0)" onclick="openTeamSheet(2)" title="弹出团队2对账单">📋 团队2对账单</a>
-      </span>
-      <span class="settle-caret" id="settleCaret">▾</span>
-    </div>
-    <div class="settle-body" id="settleBody">
-      <div class="settle-datebar">
-        <span class="settle-datelbl">结算日期</span>
-        <div class="settle-dates" id="settleDatesChips"></div>
-        <button class="settle-datebtn" onclick="openSettleDates()" title="一次选多天（日期条上可直接点选单天）">📅 多选</button>
-      </div>
-      <!-- 团队筛选：只看汇总时按团队过滤；明细统一在对账单 -->
-      <div class="settle-teamfilter" id="settleTeamFilter">
-        <span class="lbl">团队</span>
-        <button type="button" class="sign-chip active" data-t="" onclick="setSettleTeamFilter('')">全部</button>
-        <button type="button" class="sign-chip t1" data-t="1" onclick="setSettleTeamFilter('1')">团队1</button>
-        <button type="button" class="sign-chip t2" data-t="2" onclick="setSettleTeamFilter('2')">团队2</button>
-        <span class="tf-hint">明细在对账单看 →</span>
-      </div>
-      <div class="settle-note" id="settleNote"></div>
-      <div class="settle-owners" id="settleOwners"></div>
-      <div class="settle-foot">应付口径：团队1 = 搭建费 + 配送费（全流程）；团队2 = 装备+搭建费（含外加装备；配送我们另找人）。结清只翻状态、不改金额。</div>
-    </div>
+  <!-- ⭐ 2026-12-17：把原「团队费用结算」卡片换成图二的对账单界面（内嵌，不弹层）。
+       财务页其它卡片不动；团队切换在对账单自带的筛选条里完成。 -->
+  <div class="fin-card" id="settleCard" style="padding:0;overflow:hidden">
+    <iframe id="inlineSheetFrame" src="/reconcile/1?embed=1" title="团队对账单"
+      style="display:block;width:100%;border:0;min-height:420px"></iframe>
   </div>
 
   <!-- 每单利润（默认收起为缩略框，点标题展开，省版面/少翻页） -->
@@ -873,6 +850,13 @@
 </div>
 
 <script>
+// ⭐ 2026-12-17：内嵌对账单 iframe 自适应高度（选筛选出表格后自动撑高）
+window.addEventListener('message',function(e){
+  if(e.data && typeof e.data.__sheetH==='number'){
+    var f=document.getElementById('inlineSheetFrame');
+    if(f) f.style.height=Math.max(420,e.data.__sheetH+8)+'px';
+  }
+});
 const PAY_LABEL = {paid:'已收', unpaid:'未收', partial:'部分'};
 const DEP_LABEL = {pending:'待退', returned:'已退', forfeited:'扣留'};
 const CAT_LABEL = {beef:'牛肉',pork:'猪肉',chicken:'鸡肉',vegetable:'素菜',side:'小菜',sauce:'小料',drink:'酒水',packaging:'包装',utensil:'餐具',staple:'主食',meat:'肉类',other:'其他',tool:'工具'};

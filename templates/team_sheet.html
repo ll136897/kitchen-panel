@@ -193,7 +193,14 @@
 const TEAM = {{ team|int }};
 const URL_OWNER = new URLSearchParams(location.search).get('owner') || '';   // 主页面带入的归属预选
 const EMBED = new URLSearchParams(location.search).get("embed") === "1";
-if(EMBED){ document.body.classList.add("embedded"); }
+if(EMBED){
+  document.body.classList.add("embedded");
+  // ⭐ 内嵌财务页时把内容高度报给父页，让 iframe 自动撑高（选筛选出表格后变长）
+  function _reportH(){ try{ parent.postMessage({__sheetH:document.body.scrollHeight},'*'); }catch(e){} }
+  window.addEventListener('load',function(){ _reportH(); setTimeout(_reportH,300); });
+  window.addEventListener('resize',_reportH);
+  if(window.MutationObserver){ new MutationObserver(_reportH).observe(document.body,{childList:true,subtree:true}); }
+}
 const RULE = {{ ('应付口径：团队1 = 搭建配送一体（搭建费+配送费，全流程：取餐、搭建、配送、回收）；配送费按距离档计。' if team==1 else '应付口径：团队2 = 装备+搭建费（自带装备并负责搭建回收；按套餐人数分档收费，外加装备另计）。配送由我们另找人，不计入团队2。')|tojson }};
 let selectedDates = [];   // 空=默认当天/回退
 let availDates = [];      // 有单日期 [{date,n}]
