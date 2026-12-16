@@ -120,6 +120,8 @@
 </style>
 </head>
 <body>
+{# ⭐ 2026-12-17：对账单一级页显示顶栏导航；从财务页弹 iframe(embed=1)时不显示 #}
+{% if request.args.get('embed') != '1' %}{% include 'topbar.html' %}{% endif %}
 <div class="wrap">
   <!-- 工具条：截图/打印时隐藏 -->
   <div class="tools no-print">
@@ -201,7 +203,7 @@ function setSheetTeamFilter(t){
   const target = String(t||TEAM);
   if(target === String(TEAM)) return;
   const ow = ownerFilter ? ('?owner='+encodeURIComponent(ownerFilter)) : '';
-  location.href = '/finance/team-sheet/'+target+ow;
+  location.href = '/reconcile/'+target+ow;
 }
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
 

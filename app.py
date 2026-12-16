@@ -2086,19 +2086,29 @@ def order_detail(oid):
     return jsonify({"ok": True, "data": o})
 
 
+@app.route("/finance")
 @app.route("/history")
 def finance_page():
-    # ⭐ 2026-12-17：旧财务一级页(finance.html)用户已不用，保留 /history 入口以防万一，
-    #    原文件不删；主入口 /finance 已改指向对账单(见下)。
+    """财务一级页（结算卡片/支出台账/利润等）。2026-12-17 纠正：财务页必须保留，
+    上一版误把它替换成对账单，现恢复 /finance 指向财务页。"""
     return render_template("finance.html", cur_user=g.cur_user)
 
-@app.route("/finance")
-@app.route("/finance/team-sheet/<int:team>")
-def finance_team_sheet_page(team=1):
-    """⭐ 2026-12-17 升级为一级页：/finance 就是对账单(默认团队1)，覆盖旧财务页。
-    团队对账页（高频核对+截图发团队+转款）：team 仅允许 1/2，其它值重定向到团队1。"""
+@app.route("/reconcile")
+@app.route("/reconcile/<int:team>")
+def reconcile_page(team=1):
+    """⭐ 2026-12-17：对账单【独立一级页】/reconcile（默认团队1）。
+    原来它是财务页点进去的二级页 /finance/team-sheet/N，现提升为可从导航直接进的一级页。
+    team 仅允许 1/2，其它值重定向到团队1。"""
     if team not in (1, 2):
-        return redirect("/finance")
+        return redirect("/reconcile")
+    return render_template("team_sheet.html", cur_user=g.cur_user, team=team)
+
+@app.route("/finance/team-sheet/<int:team>")
+def finance_team_sheet_page(team):
+    """兼容保留：财务页结算卡片点团队行弹 iframe 用的二级入口（embed=1）。
+    对账单主入口已改为一级页 /reconcile，此路由仅为不破坏财务页现有交互。"""
+    if team not in (1, 2):
+        return redirect("/reconcile")
     return render_template("team_sheet.html", cur_user=g.cur_user, team=team)
 
 
