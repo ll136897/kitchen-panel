@@ -1238,6 +1238,11 @@ def auto_backup(response):
                               ("restore" if "restore" in request.path else "edit")
                 elif request.path == "/api/orders":
                     _action = "create"
+                # ⭐ 2026-12-16：只记录真正的订单写操作（新增/修改/删除/恢复）。
+                #    /api/parse(解析预览，点一下就记一条)、/api/login(登录)等不是改数据，
+                #    之前全记成 action=write、单号客户全空，18条里16条是垃圾，用户看不懂。
+                if _action == "write":
+                    return response
                 # 抓改后值（订单接口）：录入走响应里的 order_ids（新单号不在url里）
                 _st = B.backup_status()
                 _bk = {"dirty": _st.get("dirty"), "last_ok": _st.get("last_ok")}
@@ -1287,8 +1292,21 @@ def api_archive():
     try:
         import change_archive as CA
         rows = CA.read_all(limit=500)
-        return jsonify({"ok": True, "total": len(rows), "pending": CA.summary().get("pending"),
-                        "items": list(reversed(rows))})
+        # ⭐ 2026-12-16：过滤历史垃圾记录（/api/parse、/api/login 等 action=write 且无单号），
+        #    兼容部署前已存的旧数据；给老记录现场补中文摘要/动作名。
+        clean = []
+        for r in rows:
+            if r.get("action") == "write" and not r.get("order_id"):
+                continue
+            _cn = getattr(CA, "ACTION_CN", {})
+            if not r.get("action_cn"):
+                r["action_cn"] = _cn.get(r.get("action"), r.get("action"))
+            if not r.get("summary"):
+                r["summary"] = CA._summarize(r.get("action"), r.get("order_id"),
+                                             r.get("before"), r.get("after"))
+            clean.append(r)
+        return jsonify({"ok": True, "total": len(clean), "pending": CA.summary().get("pending"),
+                        "items": list(reversed(clean))})
     except Exception as e:
         return jsonify({"ok": False, "msg": str(e)}), 500
 
@@ -1301,20 +1319,19 @@ def api_archive_export():
     rows = CA.export_rows()
     buf = _io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["时间", "动作", "单号", "客户", "预约日期", "操作人", "改前", "改后", "备份状态", "备注"])
-    _fields = ["booking_date", "amount", "contact_name", "note"]
-    def _fmt(d):
-        if not d:
-            return ""
-        if isinstance(d, dict):
-            return " | ".join("%s:%s" % (k, d.get(k, "")) for k in _fields if k in d)
-        return str(d)
+    _cn = getattr(CA, "ACTION_CN", {})
+    w.writerow(["时间", "操作", "说明", "单号", "客户", "预约日期", "操作人", "备份状态"])
     for r in rows:
+        if r.get("action") == "write" and not r.get("order_id"):
+            continue   # 过滤历史垃圾（parse/login）
         bk = r.get("backup") or {}
-        bks = "成功" if bk.get("last_ok") else ("待备份" if bk.get("dirty") else "未知")
-        w.writerow([r.get("ts", ""), r.get("action", ""), r.get("order_id", ""),
-                    r.get("customer", ""), r.get("date", ""), r.get("operator", ""),
-                    _fmt(r.get("before")), _fmt(r.get("after")), bks, r.get("note", "")])
+        bks = "已存档" if bk.get("last_ok") else ("待存档" if bk.get("dirty") else "未知")
+        # 直接用中文一句话摘要+中文动作，导出也能看懂（老记录没summary就现拼）
+        summary = r.get("summary") or CA._summarize(
+            r.get("action"), r.get("order_id"), r.get("before"), r.get("after"))
+        w.writerow([r.get("ts", ""), _cn.get(r.get("action"), r.get("action", "")),
+                    summary, r.get("order_id", ""), r.get("customer", ""),
+                    r.get("date", ""), r.get("operator", ""), bks])
     out = buf.getvalue()
     # BOM 让 Excel 正确识别中文
     resp = app.response_class("\ufeff" + out, mimetype="text/csv; charset=utf-8")

@@ -48,13 +48,45 @@ def _trim_unlocked():
         pass
 
 
+ACTION_CN = {"create": "新增订单", "edit": "修改订单", "delete": "删除订单",
+             "restore": "恢复订单", "write": "其他操作"}
+FIELD_CN = {"booking_date": "预约日期", "amount": "金额", "contact_name": "客户",
+            "note": "备注", "booking_time": "时间", "people": "人数"}
+
+
+def _summarize(action, order_id, before, after):
+    """生成一句人话摘要，例：修改订单 #535 历史女士：金额 348 → 668元、备注 无→加急"""
+    who = (after or before or {}).get("contact_name", "") or ""
+    head = f"{ACTION_CN.get(action, action)} #{order_id or '?'} {who}".strip()
+    if action == "create":
+        d = (after or {}).get("booking_date", "")
+        amt = (after or {}).get("amount", "")
+        return (head + ("（%s，%s元）" % (d, amt) if d or amt else "")).strip()
+    if action == "delete":
+        return head
+    if before and after:
+        changes = []
+        for k, label in FIELD_CN.items():
+            a, b = before.get(k), after.get(k)
+            if a is None and b is None:
+                continue
+            if str(a) != str(b):
+                changes.append("%s %s→%s" % (label, a if a not in (None, "") else "空",
+                                              b if b not in (None, "") else "空"))
+        if changes:
+            return head + "：" + "、".join(changes)
+    return head
+
+
 def record(action, order_id=None, customer=None, date=None, before=None, after=None,
            backup=None, operator=None, note=None):
-    """追加一条存档记录，返回该条（供接口回执用）。"""
+    """追加一条存档记录（带中文标注+一句话摘要），返回该条（供接口回执用）。"""
     global _pending
     entry = {
         "ts": _now(), "epoch": round(time.time(), 3),
-        "action": action, "order_id": order_id, "customer": customer, "date": date,
+        "action": action, "action_cn": ACTION_CN.get(action, action),
+        "summary": _summarize(action, order_id, before, after),
+        "order_id": order_id, "customer": customer, "date": date,
         "before": before, "after": after, "backup": backup,
         "operator": operator, "note": note,
     }
