@@ -897,12 +897,21 @@ async function fetchJSONRetry(url, tries, gapMs){
       for(let i=1;i<=tries;i++){
         try{
           const r = await fetch(url, {cache:'no-store'});
-          if(r.ok){ hideWake(); return await r.json(); }
-        }catch(e){ /* 网络还没通：继续等 */ }
+          if(r.ok){ hideWake(); window._lastFetchHttpErr = null; return await r.json(); }
+          // ⭐ 2026-12-16：HTTP 4xx/5xx = 请求已到服务、服务报的错，不是休眠/冷启动。
+          //    绝不能当"正在唤醒"重试100秒——那会把程序错误误显示成"系统启动中"，
+          //    害用户以为系统在重启（本次备餐页KeyError就是这样被误判的）。立即停。
+          if(r.status >= 400){
+            hideWake();
+            window._lastFetchHttpErr = {status:r.status, url:url};
+            return null;
+          }
+        }catch(e){ /* 网络还没通(fetch抛错)：继续等，这才是冷启动场景 */ }
         if(i*gapMs >= 3000 && _wakeSec === 0) showWake();
         if(i < tries) await new Promise(s=>setTimeout(s, gapMs));
       }
       hideWake();
+      window._lastFetchHttpErr = null;
       return null;
     } finally {
       delete _inflight[url];
@@ -1299,10 +1308,16 @@ function loadPrep(){
     if(!d2 || !d2.ok){
       const box = document.getElementById('ordersList');
       const haveCache = !!cached;
-      prepStaleNote(haveCache
-        ? '⚠️ 暂时连不上服务器（可能正在唤醒）。上面是 ' +
-          Math.max(1, Math.round((Date.now() - cached.t)/60000)) + ' 分钟前的缓存数据，点「🔄 刷新」重试。'
-        : '');
+      const httpErr = window._lastFetchHttpErr;
+      // ⭐ HTTP 500=程序错误（服务是活的，不是休眠），提示要说人话，别再说"正在唤醒"
+      if(httpErr && httpErr.status >= 500){
+        prepStaleNote('⚠️ 数据接口出错了（服务正常，不是休眠）。上面显示的是缓存，点「🔄 刷新」重试；若一直报错请联系处理。');
+      } else {
+        prepStaleNote(haveCache
+          ? '⚠️ 暂时连不上服务器（可能正在唤醒）。上面是 ' +
+            Math.max(1, Math.round((Date.now() - cached.t)/60000)) + ' 分钟前的缓存数据，点「🔄 刷新」重试。'
+          : '');
+      }
       if(box && !haveCache){
         box.innerHTML = '<div class="muted" style="padding:24px;text-align:center">'+
           '⚠️ 数据加载失败（网络异常）<br><br>'+

@@ -459,9 +459,14 @@ def prime_calc_cache(db):
     _PKG_ING_CACHE = {}
     for r in cur.execute("SELECT package_id, per_package, portion_count, cost_only, ingredient_id FROM package_ingredients"):
         d = dict(r); d["id"] = d["ingredient_id"]
-        # ⭐ 2026-12-06 修 KeyError:'category'：缓存行需带 category，否则「不要配菜赠品」过滤
-        #    (_excluded_cats) 读 r["category"] 时崩（走 prime 缓存的合并/批量路径触发）。
-        d["category"] = (_ING_BY_ID.get(d["ingredient_id"]) or {}).get("category")
+        # ⭐ 缓存行字段必须与 calc_order_ingredient_net 的 SQL(SELECT i.category, i.name)完全对齐，
+        #    否则走 prime 缓存的合并/批量路径会 KeyError：
+        #    2026-12-06 补 category（「不要配菜赠品」读 r["category"] 崩）；
+        #    2026-12-16 补 name（「不要禽类」读 r["name"] 崩，线上备餐页 500 显示"正在唤醒"）。
+        #    calc 里以后新增读字段，必须同步在这里补。
+        _ing = _ING_BY_ID.get(d["ingredient_id"]) or {}
+        d["category"] = _ing.get("category")
+        d["name"] = _ing.get("name")
         _PKG_ING_CACHE.setdefault(r["package_id"], []).append(d)
     _DISH = {r["id"]: dict(r) for r in cur.execute("SELECT id, name, cost FROM dishes")}
     _DISH_ING = {}
