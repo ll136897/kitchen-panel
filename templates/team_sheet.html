@@ -228,12 +228,13 @@ function updateHead(){
   else if(sheetTeamSel===2){ badge.textContent='团队2'; title.textContent='装备+搭建费用对账单'; }
   else { badge.textContent='全部团队'; title.textContent='团队费用对账单'; }
 }
-function setSheetTeamFilter(t){
+async function setSheetTeamFilter(t){
   sheetTeamSel = (sheetTeamSel === Number(t)) ? 0 : Number(t);   // 点同一个=还原；点另一个=切换
   document.querySelectorAll('#teamFilterBar .team-chip').forEach(function(b){
     b.classList.toggle('on', (b.classList.contains('t'+sheetTeamSel)));
   });
   updateHead();       // ⭐ 抬头团队信息同步
+  await loadDates();  // ⭐ 日期条跟随团队收窄（清掉该团队没单的已选日期）
   onFilterChange();   // ⭐ 团队也是筛选：触发出表/收表 + 通知父页卡片外观
 }
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
@@ -261,8 +262,13 @@ async function jget(url){
 
 // 有单日期条（一排横滑，最近在最前）
 async function loadDates(){
-  // ⭐ 只取该团队有单的日期（口径同 team-sheet 的 delivery_team）
-  const d = await jget('/api/finance/settle-dates');   // ⭐ 全部团队日期（团队 toggle 取消时能看到全部）
+  // ⭐ 2026-12-17：日期条跟随【当前团队+归属】收窄（接口已支持 team/by），
+  //    选团队2+归属后只显示该组合有单的日期，不再列出全部订单日期。
+  const params=[];
+  if(sheetTeamSel) params.push('team='+sheetTeamSel);
+  if(ownerFilter) params.push('by='+encodeURIComponent(ownerFilter));  // ownerFilter 就是 created_by，对上 by 参数
+  const qs = params.length ? ('?'+params.join('&')) : '';
+  const d = await jget('/api/finance/settle-dates'+qs);
   availDates = (d && d.dates) || [];
   // 当前选中的日期若不在新列表里（切团队后该团队那天没单），清掉避免空筛
   if(selectedDates.length){
@@ -299,9 +305,10 @@ async function loadOwners(){
   if(ownerFilter) onFilterChange();   // 带归属进来时直接出表
 }
 // 归属徽标：点一下只看这人、再点看全部
-function toggleOwner(id){
+async function toggleOwner(id){
   ownerFilter = (ownerFilter === id) ? '' : id;
   renderOwnerChips(window._owners);
+  await loadDates();    // ⭐ 日期条跟随归属收窄（清掉该归属没单的已选日期）
   onFilterChange();
 }
 function renderOwnerChips(owners){
