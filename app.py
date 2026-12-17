@@ -6500,6 +6500,51 @@ def finance_team_summary():
                     "per_owner": per_owner, "order_cnt": len(rows)})
 
 
+def _fee_reason_note(raw_text, pkg_mix, setup, fuel):
+    """⭐ 2026-12-17：生成明细行「计费理由备注」——把影响团队应付的项用人话标出来。
+    口径复用系统既有真相源：套餐人数用 order_packages 聚合(pkgMix)，
+    外加装备(桌椅天幕)用 parser._parse_extra_tools 解析备注段。只标影响费用的项。"""
+    parts = []
+    # ① 套餐人数（影响搭建费分档）
+    if pkg_mix:
+        pkgs = sorted(((int(k), int(v)) for k, v in pkg_mix.items() if int(k) > 0), key=lambda x: x[0])
+        if pkgs:
+            parts.append('、'.join(('%d人餐' % n) + (('×%d' % q) if q > 1 else '') for n, q in pkgs))
+    # ② 外加装备（影响团队2装备费/团队1搭建量）——只从备注段解析，避免误吞预约项目/金额
+    try:
+        note_seg = ''
+        for line in (raw_text or '').split('\n'):
+            if line.strip().startswith('备注'):
+                note_seg = line.split(':', 1)[-1].split('：', 1)[-1].strip()
+                break
+        if note_seg:
+            import parser as _ps
+            tools = _ps._parse_extra_tools(note_seg) or {}
+            tk = []
+            for name in ('天幕', '蛋卷桌', '椅子'):   # 固定顺序，稳定不跳
+                t = tools.get(name)
+                if not t:
+                    continue
+                q = t.get('qty')
+                if q is None:
+                    continue
+                q = int(q) if float(q) == int(q) else q
+                if q <= 0:
+                    continue
+                tk.append(('+' if t.get('mode') == 'add' else '') + name + ('×%s' % q))
+            if tk:
+                parts.append('、'.join(tk))
+    except Exception:
+        pass
+    # ③ 配送费（团队1计入应付）
+    if fuel and float(fuel) > 0:
+        parts.append('含配送¥%g' % float(fuel))
+    # ④ 不搭建
+    if not setup:
+        parts.append('不搭建')
+    return ' · '.join(parts)
+
+
 @app.route("/api/finance/team-sheet")
 def finance_team_sheet():
     """团队对账页数据（高频：核对后截图发团队、再转款）：返回某团队跨归属人的逐单明细+合计。
@@ -6585,7 +6630,8 @@ def finance_team_sheet():
                       "owner_name": r["created_by_name"] or "",
                       "raw": _raw, "raw_changes": _chg, "pay_manual": pay_manual,
                       "settled": s_flag, "setup": r["setup_flag"],
-                      "pkgMix": _pkg_by_order.get(r["id"], {})})
+                      "pkgMix": _pkg_by_order.get(r["id"], {}),
+                      "feeNote": _fee_reason_note(_raw, _pkg_by_order.get(r["id"], {}), r["setup_flag"], fuel)})
         total = round(total + amt, 2)
         if not s_flag:
             unsettled = round(unsettled + amt, 2)

@@ -48,6 +48,22 @@
   .sheet-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .sheet-badge{display:inline-block;font-size:13px;font-weight:800;color:#fff;background:var(--tone);border-radius:8px;padding:5px 12px;white-space:nowrap}
   .sheet-title h1{font-size:22px;margin:0;color:#3a2416}
+  /* ⭐ 计费规则图标：推到抬头行右侧空白，点击弹说明 */
+  .rule-btn{margin-left:auto;font-size:11px;font-weight:700;color:#8a6d3b;background:#faf4e8;border:1px solid #e6d6b8;border-radius:14px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+  .rule-btn:active{transform:scale(.95)}
+  /* 计费规则弹窗 */
+  .rule-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10100;align-items:center;justify-content:center;padding:20px}
+  .rule-mask.on{display:flex}
+  .rule-box{background:#fff;border-radius:14px;max-width:440px;width:100%;max-height:82vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+  .rule-box .rh{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border-l);position:sticky;top:0;background:#fff}
+  .rule-box .rh b{font-size:15px;color:#3a2416}
+  .rule-box .rh .x{cursor:pointer;font-size:16px;color:#999;background:none;border:0}
+  .rule-box .rb{padding:14px 16px;font-size:12.5px;color:#5a4a3a;line-height:1.8}
+  .rule-box .rb h4{margin:12px 0 4px;font-size:13px;color:var(--tone)}
+  .rule-box .rb h4:first-child{margin-top:0}
+  .rule-box .rb ul{margin:4px 0;padding-left:18px}
+  .rule-box .rb li{margin:2px 0}
+  .rule-box .rb .em{color:#b8860b;font-weight:700}
   .sheet-meta{font-size:13px;color:#8a7364;margin-top:10px}
   .sheet-meta b{color:#3a2416}
   /* 合计卡 */
@@ -68,6 +84,9 @@
   .tbl .nm{min-width:0}
   .tbl .nm .cust{display:block;color:#3a2416;font-size:13px;font-weight:700;cursor:pointer;border-bottom:1px dashed #b9a998;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tbl .nm .cust:hover{color:var(--tone)}
+  /* ⭐ 2026-12-17：客户名后的计费理由备注（N人餐/外加装备），一行小字可换行不撑宽 */
+  .tbl .nm .fee-note{display:block;color:var(--tone);font-size:10px;font-weight:700;margin-top:2px;
+    line-height:1.35;overflow-wrap:anywhere;word-break:break-word}
   .tbl .nm small{display:block;color:#a89884;font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:none}
   .tbl .date{color:#7a6a5a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
   .tbl .units{text-align:center;white-space:nowrap;font-weight:700;color:#7a5a44}
@@ -161,6 +180,7 @@
       <div class="sheet-title">
         <span class="sheet-badge" id="sbadge">全部团队</span>
         <h1 id="stitle">团队费用对账单</h1>
+        <button type="button" class="rule-btn" onclick="openRule()" title="查看计费规则">ⓘ 计费规则</button>
       </div>
       <div class="sheet-meta">对账日期：<b id="mDate">—</b> · 共 <b id="mN">0</b> 单 · 合计 <b id="mUnits">0</b> 份 · 出具时间 <b id="mNow">—</b></div>
     </div>
@@ -187,6 +207,32 @@
       <div class="rule" id="ruleText"></div>
       <div>说明：本单由系统按订单逐笔汇总生成，金额与财务结算同一口径。「几单」= 该单折算的套餐份数（与切配/搭建计费同口径）。地址为客户下单地址。已结清=已付给该团队；待结=尚未支付。若某单金额有疑问，点客户名看原始录入后与对方确认。</div>
       <div class="sign-row"><span>我方核对：____________</span><span>团队{{ team }}确认：____________</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ⭐ 计费规则对话框（点抬头ⓘ图标弹出，方便对照明细） -->
+<div class="rule-mask" id="ruleMask" onclick="if(event.target===this)closeRule()">
+  <div class="rule-box" role="dialog" aria-modal="true">
+    <div class="rh"><b>📖 团队费用计费规则</b><button class="x" onclick="closeRule()" aria-label="关闭">✕</button></div>
+    <div class="rb">
+      <h4>团队1 · 搭建配送一体</h4>
+      <ul>
+        <li>应付 = <span class="em">搭建(外包)费 + 配送费</span>，全流程：取餐、搭建、配送、回收。</li>
+        <li>配送费按距离档计；明细备注里标「含配送」即计入。</li>
+      </ul>
+      <h4>团队2 · 装备 + 搭建</h4>
+      <ul>
+        <li>应付 = <span class="em">装备+搭建(外包)费</span>，按套餐人数分档收费。</li>
+        <li>配送由我们另找人，<span class="em">不计入团队2</span>。</li>
+      </ul>
+      <h4>明细备注怎么看</h4>
+      <ul>
+        <li><span class="em">N人餐</span>：该单套餐人数（决定搭建分档），×N 表示份数。</li>
+        <li><span class="em">+蛋卷桌/+椅子/+天幕×N</span>：客户额外要的装备（带＋是套餐外再加），影响装备费。</li>
+        <li><span class="em">不搭建</span>：该单无搭建费；<span class="em">含配送¥X</span>：配送费已计入。</li>
+      </ul>
+      <div style="margin-top:10px;color:#999;font-size:11px">* 金额可直接改，仅为团队应付，不动客户订单金额与成本科目。</div>
     </div>
   </div>
 </div>
@@ -403,8 +449,9 @@ function renderRows(){
       '<span class="split2">'+fee+'</span>';
     return '<tr>'+
       '<td class="date">'+esc((it.date||'').slice(5))+'</td>'+
-      '<td class="nm"><span class="cust" onclick="showRaw('+it.id+')" title="点一下看原始录入">'+esc(it.name||'—')+'</span><small>'+
-        esc(it.pkg||'')+(it.addr?(' · '+esc(it.addr)):'')+'</small></td>'+
+      '<td class="nm"><span class="cust" onclick="showRaw('+it.id+')" title="点一下看原始录入">'+esc(it.name||'—')+'</span>'+
+        (it.feeNote?('<span class="fee-note" title="计费理由">'+esc(it.feeNote)+'</span>'):'')+
+        '<small>'+esc(it.pkg||'')+(it.addr?(' · '+esc(it.addr)):'')+'</small></td>'+
       '<td class="units">'+(Number(it.units)||0)+'</td>'+
       '<td class="amt">'+amtCell+'</td>'+
       '<td class="st">'+st+'</td>'+
@@ -453,6 +500,9 @@ function closeRaw(){
   document.getElementById('rawMask').classList.remove('on');
   document.getElementById('rawSheet').classList.remove('on');
 }
+// ⭐ 计费规则弹窗（抬头ⓘ图标）
+function openRule(){ document.getElementById('ruleMask').classList.add('on'); }
+function closeRule(){ document.getElementById('ruleMask').classList.remove('on'); }
 
 // ⭐ 2026-12-17：默认只加载筛选条（团队已选/归属人/日期），不加载表格；点筛选后才出对账单
 loadDates();
