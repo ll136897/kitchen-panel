@@ -159,8 +159,8 @@
     <div class="sheet-head">
       <div class="sheet-brand">刘和牛户外烤肉 · 团队费用对账单</div>
       <div class="sheet-title">
-        <span class="sheet-badge">团队{{ team }}</span>
-        <h1>{{ '全流程费用对账单（搭建配送）' if team==1 else '装备+搭建费用对账单' }}</h1>
+        <span class="sheet-badge" id="sbadge">全部团队</span>
+        <h1 id="stitle">团队费用对账单</h1>
       </div>
       <div class="sheet-meta">对账日期：<b id="mDate">—</b> · 共 <b id="mN">0</b> 单 · 合计 <b id="mUnits">0</b> 份 · 出具时间 <b id="mNow">—</b></div>
     </div>
@@ -220,11 +220,20 @@ let availDates = [];      // 有单日期 [{date,n}]
 let ownerFilter = '';     // ''=全部；否则=created_by 字符串（'0'=未标注）
 // ⭐ 2026-12-17：团队筛选=toggle（同归属/简略表：点一下只看该团队、再点取消看全部、点另一个切换）
 let sheetTeamSel = 0;     // 0=全部团队；1/2=只看该团队
+// ⭐ 抬头信息跟随团队筛选更新（全部团队/团队1搭建配送/团队2装备搭建）
+function updateHead(){
+  const badge=document.getElementById('sbadge'), title=document.getElementById('stitle');
+  if(!badge||!title) return;
+  if(sheetTeamSel===1){ badge.textContent='团队1'; title.textContent='全流程费用对账单（搭建配送）'; }
+  else if(sheetTeamSel===2){ badge.textContent='团队2'; title.textContent='装备+搭建费用对账单'; }
+  else { badge.textContent='全部团队'; title.textContent='团队费用对账单'; }
+}
 function setSheetTeamFilter(t){
   sheetTeamSel = (sheetTeamSel === Number(t)) ? 0 : Number(t);   // 点同一个=还原；点另一个=切换
   document.querySelectorAll('#teamFilterBar .team-chip').forEach(function(b){
     b.classList.toggle('on', (b.classList.contains('t'+sheetTeamSel)));
   });
+  updateHead();       // ⭐ 抬头团队信息同步
   onFilterChange();   // ⭐ 团队也是筛选：触发出表/收表 + 通知父页卡片外观
 }
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
@@ -326,9 +335,9 @@ function onFilterChange(){
 }
 
 async function loadSheet(){
-  // ⭐ 没选日期但选了归属人 → 传全部有单日期，前端再按归属过滤（否则后端只回退当天，看不到该人历史单）
-  const useDates = selectedDates.length ? selectedDates : availDates.map(x=>x.date);
-  const q = 'team=0' + (useDates.length ? ('&dates='+encodeURIComponent(useDates.join(','))) : '');   // ⭐ 取全部团队，前端按 sheetTeamSel 过滤
+  // ⭐ 2026-12-17 修复：没选日期就【不传 dates】，让后端按原逻辑取当天/最近有单日。
+  //    之前传全部日期导致"选归属后一大堆对账日期"——日期要用户自己点选，不默认全铺。
+  const q = 'team=0' + (selectedDates.length ? ('&dates='+encodeURIComponent(selectedDates.join(','))) : '');   // ⭐ 取全部团队，前端按 sheetTeamSel 过滤
   const d = await jget('/api/finance/team-sheet?'+q);
   if(!d || !d.ok){
     document.getElementById('tbody').innerHTML='<tr><td colspan="5" class="empty">读取失败，请刷新重试</td></tr>';
