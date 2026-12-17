@@ -6503,10 +6503,11 @@ def finance_team_summary():
 def _fee_reason_note(raw_text, pkg_mix, team):
     """⭐ 2026-12-17：生成明细行「计费理由备注」——结账表口径，只标该团队收费依据。
     团队1=按距离+单数（距离无独立字段、单数已在份数列，备注只标套餐人数作订单事实）；
-    团队2=按套餐+装备规则（标套餐人数+外加桌椅天幕）。
+    团队2=按套餐+装备规则（标套餐人数+备注多加的全部工具：桌椅天幕卡式炉燃气罐烤盘夹子剪刀）。
     ⚠️ 不摊其他费用：不标配送金额、不标不搭建等成本科目。
     口径复用系统真相源：套餐人数用 order_packages 聚合(pkgMix)；
-    外加装备用 parser._parse_extra_tools 只解析备注段。"""
+    外加装备用 parser._parse_extra_tools 只解析备注段，工具清单=tools表全部8种。"""
+    TOOL_ORDER = ('椅子', '蛋卷桌', '天幕', '卡式炉', '燃气罐', '烤盘', '夹子', '剪刀')
     parts = []
     # ① 套餐人数（订单事实；团队2按此分档收费）
     if pkg_mix:
@@ -6525,7 +6526,7 @@ def _fee_reason_note(raw_text, pkg_mix, team):
                 import parser as _ps
                 tools = _ps._parse_extra_tools(note_seg) or {}
                 tk = []
-                for name in ('天幕', '蛋卷桌', '椅子'):   # 固定顺序，稳定不跳
+                for name in TOOL_ORDER:   # 全部8种工具，固定顺序稳定不跳
                     t = tools.get(name)
                     if not t:
                         continue
