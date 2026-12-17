@@ -214,25 +214,27 @@
 <!-- ⭐ 计费规则对话框（点抬头ⓘ图标弹出，方便对照明细） -->
 <div class="rule-mask" id="ruleMask" onclick="if(event.target===this)closeRule()">
   <div class="rule-box" role="dialog" aria-modal="true">
-    <div class="rh"><b>📖 团队费用计费规则</b><button class="x" onclick="closeRule()" aria-label="关闭">✕</button></div>
+    <div class="rh"><b>📖 团队计费规则</b><button class="x" onclick="closeRule()" aria-label="关闭">✕</button></div>
     <div class="rb">
-      <h4>团队1 · 搭建配送一体</h4>
+      <div style="background:#faf4e8;border-radius:8px;padding:8px 10px;margin-bottom:10px;color:#8a6d3b">
+        本表是给团队的<span class="em">结账表</span>，只按各团队规则算应付，<span class="em">不摊其他费用</span>。
+      </div>
+      <h4>团队1 · 按距离 + 单数</h4>
       <ul>
-        <li>应付 = <span class="em">搭建(外包)费 + 配送费</span>，全流程：取餐、搭建、配送、回收。</li>
-        <li>配送费按距离档计；明细备注里标「含配送」即计入。</li>
+        <li>每单按<span class="em">配送距离档</span>计费，再按<span class="em">单数</span>结算。</li>
+        <li>距离越远单价越高；一单算一单，不按人数另收。</li>
       </ul>
-      <h4>团队2 · 装备 + 搭建</h4>
+      <h4>团队2 · 按套餐 + 装备规则</h4>
       <ul>
-        <li>应付 = <span class="em">装备+搭建(外包)费</span>，按套餐人数分档收费。</li>
+        <li>按<span class="em">套餐人数分档</span>收费，外加<span class="em">桌椅天幕等装备</span>按规则加计。</li>
         <li>配送由我们另找人，<span class="em">不计入团队2</span>。</li>
       </ul>
       <h4>明细备注怎么看</h4>
       <ul>
-        <li><span class="em">N人餐</span>：该单套餐人数（决定搭建分档），×N 表示份数。</li>
-        <li><span class="em">+蛋卷桌/+椅子/+天幕×N</span>：客户额外要的装备（带＋是套餐外再加），影响装备费。</li>
-        <li><span class="em">不搭建</span>：该单无搭建费；<span class="em">含配送¥X</span>：配送费已计入。</li>
+        <li><span class="em">N人餐</span>：该单套餐人数与份数（团队2按此分档）。</li>
+        <li><span class="em">天幕/蛋卷桌/椅子×N</span>：外加装备（带＋是套餐外再加），团队2按装备规则加计。</li>
       </ul>
-      <div style="margin-top:10px;color:#999;font-size:11px">* 金额可直接改，仅为团队应付，不动客户订单金额与成本科目。</div>
+      <div style="margin-top:10px;color:#999;font-size:11px">* 应付金额可直接改；改的是团队结账金额，不动客户订单金额。</div>
     </div>
   </div>
 </div>
