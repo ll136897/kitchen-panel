@@ -106,11 +106,10 @@
   body.embedded{padding-top:0!important;background:transparent!important;height:auto!important;min-height:0!important}
   body.embedded .wrap{padding:0!important;max-width:none!important}
   body.embedded .tools{padding:0!important;margin:0!important;background:transparent!important;border:none!important;border-radius:0!important}
-  /* ⭐ 内嵌时不显示"团队对账单"标题行和打印按钮（像残留的系统分类栏），未筛选只留三条筛选 */
-  body.embedded .tools-top{display:none!important}
+  /* ⭐ 2026-12-17 纠正：抬头标题【保留】（用户要），内嵌只隐藏无意义的打印按钮/说明/提示 */
+  body.embedded .tools-top .btn.primary{display:none!important}
   body.embedded .datehint{display:none!important}
   body.embedded .filter-hint{display:none!important}
-  body.embedded .filter-hint{padding:22px 8px!important}
   body.embedded .sheet{border:none!important;box-shadow:none!important;padding:12px 0!important;border-radius:0!important}
   @media print{
     body{background:#fff}
@@ -203,10 +202,14 @@
 const TEAM = {{ team|int }};
 const URL_OWNER = new URLSearchParams(location.search).get('owner') || '';   // 主页面带入的归属预选
 const EMBED = new URLSearchParams(location.search).get("embed") === "1";
+function _reportH(){
+  // ⭐ 带上"是否已筛选"状态：父页据此切换卡片外观（未筛选=裸筛选条，筛选后=完整卡片）
+  var hf = !!(window.__hasFilter);
+  try{ parent.postMessage({__sheetH:document.body.scrollHeight, __sheetFilter:hf},'*'); }catch(e){}
+}
 if(EMBED){
   document.body.classList.add("embedded");
   // ⭐ 内嵌财务页时把内容高度报给父页，让 iframe 自动撑高（选筛选出表格后变长）
-  function _reportH(){ try{ parent.postMessage({__sheetH:document.body.scrollHeight},'*'); }catch(e){} }
   window.addEventListener('load',function(){ _reportH(); setTimeout(_reportH,300); });
   window.addEventListener('resize',_reportH);
   if(window.MutationObserver){ new MutationObserver(_reportH).observe(document.body,{childList:true,subtree:true}); }
@@ -222,7 +225,7 @@ function setSheetTeamFilter(t){
   document.querySelectorAll('#teamFilterBar .team-chip').forEach(function(b){
     b.classList.toggle('on', (b.classList.contains('t'+sheetTeamSel)));
   });
-  renderRows();   // 本地过滤，不重新取数（数据已含全团队）
+  onFilterChange();   // ⭐ 团队也是筛选：触发出表/收表 + 通知父页卡片外观
 }
 let allItems = [];        // 当前接口返回的逐单（供归属筛选本地过滤）
 
@@ -307,7 +310,8 @@ function renderOwnerChips(owners){
 }
 // ⭐ 筛选变化统一入口：选了归属人或日期才显示对账单，否则只显示筛选条
 function onFilterChange(){
-  const hasFilter = ownerFilter!=='' || selectedDates.length>0;
+  const hasFilter = ownerFilter!=='' || selectedDates.length>0 || sheetTeamSel!==0;
+  window.__hasFilter = hasFilter;   // ⭐ 供 embed 高度上报带状态
   const sheet = document.getElementById('sheet');
   const hint = document.getElementById('filterHint');
   if(hasFilter){
@@ -318,6 +322,7 @@ function onFilterChange(){
     sheet.style.display='none';
     hint.style.display='';
   }
+  _reportH();   // ⭐ 通知父页更新高度+卡片外观
 }
 
 async function loadSheet(){

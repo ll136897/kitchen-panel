@@ -853,8 +853,15 @@
 // ⭐ 2026-12-17：内嵌对账单 iframe 自适应高度（选筛选出表格后自动撑高）
 window.addEventListener('message',function(e){
   var f=document.getElementById('inlineSheetFrame');
+  var card=document.getElementById('settleCard');
   if(e.data && typeof e.data.__sheetH==='number'){
     if(f) f.style.height=Math.max(120,e.data.__sheetH+8)+'px';  // 无下限空白：未筛选时只贴合筛选条高度
+  }
+  // ⭐ 未筛选=裸筛选条(去掉卡片壳)，筛选后=完整卡片
+  if(e.data && typeof e.data.__sheetFilter==='boolean' && card){
+    card.style.background = e.data.__sheetFilter ? '#fff' : 'transparent';
+    card.style.border = e.data.__sheetFilter ? '' : 'none';
+    card.style.boxShadow = e.data.__sheetFilter ? '' : 'none';
   }
   // 内嵌对账单里切团队：换 iframe src，保持 embed=1 不跳出内嵌
   if(e.data && e.data.__sheetNav){
