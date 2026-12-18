@@ -223,9 +223,10 @@
       <div style="background:#faf4e8;border-radius:8px;padding:8px 10px;margin-bottom:10px;color:#8a6d3b">
         本表是给团队的<span class="em">结账表</span>，只按各团队规则算应付，<span class="em">不摊其他费用</span>。
       </div>
-      <h4>团队1 · 按距离 + 单数</h4>
+      <h4>团队1 · 搭建配送一体</h4>
       <ul>
-        <li>每单 = <span class="em">场地搭建价 + 配送距离档</span>，再按单数结算；一单算一单。</li>
+        <li>每单 = <span class="em">场地搭建价 × 单数</span>，一单算一单。</li>
+        <li>搭建费已<span class="em">含配送</span>，不另收配送费；场地越远搭建价越高。</li>
       </ul>
       <div class="rule-price" id="rulePriceT1">参考价加载中…</div>
       <h4>团队2 · 按套餐 + 装备规则</h4>
@@ -518,11 +519,9 @@ async function loadPriceRules(){
   const d = await jget('/api/finance/team-price-rules');
   if(!d || !d.ok) return;
   const money = v => '¥'+(Number(v)||0);
-  // 团队1：场地搭建价 + 距离配送档
+  // 团队1：只标场地搭建价（搭建配送一体，配送已含在内，不另列配送档）
   const t1 = [];
   (d.t1_places||[]).forEach(p=>t1.push('<span class="rp-tag">'+esc(p.name||'场地')+' <b>'+money(p.outsource)+'</b></span>'));
-  const dv = d.t1_delivery||{};
-  t1.push('<span class="rp-tag" style="width:100%">配送档：近场'+money(dv.near)+' · 市区'+money(dv.city)+' · 远郊'+money(dv.far)+'（其他'+money(dv.default)+'）</span>');
   const t1el=document.getElementById('rulePriceT1');
   if(t1el) t1el.innerHTML='<div class="rp-row">'+t1.join('')+'</div>';
   // 团队2：套餐分档 + 外加装备
