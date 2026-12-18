@@ -49,7 +49,7 @@
   .sheet-badge{display:inline-block;font-size:13px;font-weight:800;color:#fff;background:var(--tone);border-radius:8px;padding:5px 12px;white-space:nowrap}
   .sheet-title h1{font-size:22px;margin:0;color:#3a2416}
   /* ⭐ 计费规则图标：推到抬头行右侧空白，点击弹说明 */
-  .rule-btn{margin-left:auto;font-size:11px;font-weight:700;color:#8a6d3b;background:#faf4e8;border:1px solid #e6d6b8;border-radius:14px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+  .rule-btn{margin-left:auto;margin-right:4px;font-size:11px;font-weight:700;color:#8a6d3b;background:#faf4e8;border:1px solid #e6d6b8;border-radius:14px;padding:4px 10px;cursor:pointer;white-space:nowrap}
   .rule-btn:active{transform:scale(.95)}
   /* 计费规则弹窗 */
   .rule-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10100;align-items:center;justify-content:center;padding:20px}
@@ -64,6 +64,10 @@
   .rule-box .rb ul{margin:4px 0;padding-left:18px}
   .rule-box .rb li{margin:2px 0}
   .rule-box .rb .em{color:#b8860b;font-weight:700}
+  .rule-price{margin:6px 0 2px;background:#fbf8f2;border:1px solid #eee5d7;border-radius:8px;padding:8px 10px;font-size:11.5px;color:#6b5b4b;line-height:1.9}
+  .rule-price .rp-row{display:flex;flex-wrap:wrap;gap:4px 10px}
+  .rule-price b{color:var(--tone)}
+  .rule-price .rp-tag{white-space:nowrap}
   .sheet-meta{font-size:13px;color:#8a7364;margin-top:10px}
   .sheet-meta b{color:#3a2416}
   /* 合计卡 */
@@ -129,7 +133,7 @@
   body.embedded .tools-top .btn.primary{display:none!important}
   body.embedded .datehint{display:none!important}
   body.embedded .filter-hint{display:none!important}
-  body.embedded .sheet{border:none!important;box-shadow:none!important;padding:12px 0!important;border-radius:0!important}
+  body.embedded .sheet{border:none!important;box-shadow:none!important;padding:12px 5px!important;border-radius:0!important}
   @media print{
     body{background:#fff}
     .tools,.no-print,.raw-mask,.raw-sheet{display:none!important}
@@ -221,14 +225,15 @@
       </div>
       <h4>团队1 · 按距离 + 单数</h4>
       <ul>
-        <li>每单按<span class="em">配送距离档</span>计费，再按<span class="em">单数</span>结算。</li>
-        <li>距离越远单价越高；一单算一单，不按人数另收。</li>
+        <li>每单 = <span class="em">场地搭建价 + 配送距离档</span>，再按单数结算；一单算一单。</li>
       </ul>
+      <div class="rule-price" id="rulePriceT1">参考价加载中…</div>
       <h4>团队2 · 按套餐 + 装备规则</h4>
       <ul>
-        <li>按<span class="em">套餐人数分档</span>收费，外加<span class="em">桌椅天幕等装备</span>按规则加计。</li>
+        <li>按<span class="em">套餐人数分档</span>收费（多套餐分开收），外加装备按规则加计。</li>
         <li>配送由我们另找人，<span class="em">不计入团队2</span>。</li>
       </ul>
+      <div class="rule-price" id="rulePriceT2">参考价加载中…</div>
       <h4>明细备注怎么看</h4>
       <ul>
         <li><span class="em">N人餐</span>：该单套餐人数与份数（团队2按此分档）。</li>
@@ -503,8 +508,31 @@ function closeRaw(){
   document.getElementById('rawSheet').classList.remove('on');
 }
 // ⭐ 计费规则弹窗（抬头ⓘ图标）
-function openRule(){ document.getElementById('ruleMask').classList.add('on'); }
+function openRule(){
+  document.getElementById('ruleMask').classList.add('on');
+  if(!window._priceLoaded){ window._priceLoaded=true; loadPriceRules(); }
+}
 function closeRule(){ document.getElementById('ruleMask').classList.remove('on'); }
+// ⭐ 2026-12-18：从接口拉当前生效的收费价填进规则弹窗（价格改了自动跟着变）
+async function loadPriceRules(){
+  const d = await jget('/api/finance/team-price-rules');
+  if(!d || !d.ok) return;
+  const money = v => '¥'+(Number(v)||0);
+  // 团队1：场地搭建价 + 距离配送档
+  const t1 = [];
+  (d.t1_places||[]).forEach(p=>t1.push('<span class="rp-tag">'+esc(p.name||'场地')+' <b>'+money(p.outsource)+'</b></span>'));
+  const dv = d.t1_delivery||{};
+  t1.push('<span class="rp-tag" style="width:100%">配送档：近场'+money(dv.near)+' · 市区'+money(dv.city)+' · 远郊'+money(dv.far)+'（其他'+money(dv.default)+'）</span>');
+  const t1el=document.getElementById('rulePriceT1');
+  if(t1el) t1el.innerHTML='<div class="rp-row">'+t1.join('')+'</div>';
+  // 团队2：套餐分档 + 外加装备
+  const t2=[];
+  Object.keys(d.t2_setup||{}).sort((a,b)=>Number(a)-Number(b)).forEach(k=>t2.push('<span class="rp-tag">'+k+'人餐 <b>'+money(d.t2_setup[k])+'</b></span>'));
+  const g=d.t2_gear||{};
+  const gear='椅子第3把起'+money(g.chair)+'/把（前'+(g.chair_free||0)+'把免费） · 桌'+money(g.table)+'/张 · 天幕'+money(g.tent)+'/顶 · 卡式炉套'+money(g.stove_set)+'/套';
+  const t2el=document.getElementById('rulePriceT2');
+  if(t2el) t2el.innerHTML='<div class="rp-row">'+t2.join('')+'</div><div style="margin-top:4px">外加装备：'+esc(gear)+'</div>';
+}
 
 // ⭐ 2026-12-17：默认只加载筛选条（团队已选/归属人/日期），不加载表格；点筛选后才出对账单
 loadDates();

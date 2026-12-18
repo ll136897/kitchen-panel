@@ -6500,6 +6500,29 @@ def finance_team_summary():
                     "per_owner": per_owner, "order_cnt": len(rows)})
 
 
+@app.route("/api/finance/team-price-rules")
+def finance_team_price_rules():
+    """⭐ 2026-12-18：对账单「计费规则」弹窗的具体参考价——从成本配置真相源读取当前生效值，
+    不写死。团队1场地搭建价+距离配送档；团队2套餐分档费+外加装备价。"""
+    try:
+        import profit as _pf
+        cfg = _pf.get_config(g.db)
+        dft = _pf.DEFAULT_CONFIG
+        places = [{"name": p.get("name"), "outsource": p.get("outsource")}
+                  for p in (cfg.get("places") or [])]
+        return jsonify({
+            "ok": True,
+            "t1_places": places,
+            "t1_default": float(cfg.get("default_outsource") or 100),
+            "t1_delivery": {k: v for k, v in (cfg.get("half_delivery_fees") or dft["half_delivery_fees"]).items()
+                            if k in ("near", "city", "far", "default")},
+            "t2_setup": cfg.get("team2_setup_fees") or dft["team2_setup_fees"],
+            "t2_gear": cfg.get("team2_extra_gear") or dft["team2_extra_gear"],
+        })
+    except Exception as e:
+        return jsonify({"ok": False, "msg": str(e)}), 500
+
+
 def _fee_reason_note(raw_text, pkg_mix, team):
     """⭐ 2026-12-17：生成明细行「计费理由备注」——结账表口径，只标该团队收费依据。
     团队1=按距离+单数（距离无独立字段、单数已在份数列，备注只标套餐人数作订单事实）；
